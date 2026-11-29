@@ -23,7 +23,8 @@
       "reconnect": "重新连接",
       "retest": "重新检测",
       "changeNode": "更换节点",
-      "settings": "设置"
+      "settings": "设置",
+      "addSubscription": "添加订阅"
     },
     "partialProxy": "目前只有浏览器等部分应用走代理",
     "currentNode": "当前节点",
@@ -132,7 +133,9 @@
       "disconnectFailed": "断开失败，请再试一次",
       "setupIncomplete": "授权没有完成，请再点一次「连接」",
       "connectFailedVpn": "连接失败，请先退出 Shadowrocket 等 VPN",
-      "connectFailed": "连接失败，请再试一次"
+      "connectFailed": "连接失败，请再试一次",
+      "updateReady": "新版本 {{version}} 已下载好，重启 Openn 即可更新",
+      "updateAvailable": "Openn {{version}} 可以更新了，去设置里更新"
     }
   },
   "nodes": {
@@ -274,10 +277,16 @@
       "label": "AI 可用性检测",
       "hint": "查看节点能不能放心用 ChatGPT、Claude"
     },
+    "autoDelayTest": {
+      "label": "打开节点页时自动测速"
+    },
+    "autoUpdate": {
+      "label": "自动更新"
+    },
     "routing": "分流",
     "aiNode": {
       "label": "AI 单独用一个节点",
-      "hint": "Claude、ChatGPT、Gemini 固定走选好的节点，其他网站照常走主节点",
+      "hint": "Claude、ChatGPT 等固定走选好的节点，其他网站照常走主节点",
       "node": "AI 节点",
       "choose": "请选择节点",
       "noResponse": "无响应",
@@ -312,6 +321,24 @@
       "label": "导出日志",
       "done": "日志已保存到「下载」文件夹",
       "failed": "导出日志失败，请重试"
+    },
+    "update": {
+      "label": "检查更新",
+      "checking": "正在检查更新…",
+      "latest": "已是最新版本（Openn {{version}}）",
+      "ready": "新版本 {{version}} 已下载好。重启 Openn 即可完成更新，网络会断开几秒。",
+      "failed": "检查更新失败，请稍后再试",
+      "installFailed": "更新没有完成，请稍后再试",
+      "restart": "立即重启",
+      "later": "稍后",
+      "ok": "好",
+      "available": "更新到 {{version}}",
+      "upToDate": "最新版本",
+      "newVersion": "可更新"
+    },
+    "feedback": {
+      "label": "反馈问题",
+      "failed": "打不开反馈页面，请稍后再试"
     },
     "uninstall": {
       "label": "卸载 Openn",
@@ -465,8 +492,8 @@
     "compare": {
       "slowTitle": "速度卡在节点上",
       "slowDesc": "你家宽带有 {{direct}} Mbps，经过「{{name}}」只剩 {{node}} Mbps。换个节点就能快起来",
-      "okTitle": "速度正常",
       "okDesc": "你家宽带 {{direct}} Mbps，经过节点后 {{node}} Mbps。走代理比宽带慢一些是正常的",
+      "evenDesc": "你家宽带 {{direct}} Mbps，经过节点后 {{node}} Mbps。节点没有拖慢速度",
       "broadband": "你家宽带",
       "viaNode": "经过「{{name}}」",
       "ringLabel": "经过节点",

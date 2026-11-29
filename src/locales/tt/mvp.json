@@ -23,7 +23,8 @@
       "reconnect": "Reconnect",
       "retest": "Check again",
       "changeNode": "Change node",
-      "settings": "Settings"
+      "settings": "Settings",
+      "addSubscription": "Add subscription"
     },
     "partialProxy": "Only some apps, such as browsers, use the proxy right now",
     "currentNode": "Current node",
@@ -132,7 +133,9 @@
       "disconnectFailed": "Couldn't disconnect. Try again",
       "setupIncomplete": "Permission wasn't granted. Click Connect again",
       "connectFailedVpn": "Couldn't connect. Quit other VPNs and try again",
-      "connectFailed": "Couldn't connect. Try again"
+      "connectFailed": "Couldn't connect. Try again",
+      "updateReady": "Openn {{version}} йөкләнде. Яңарту өчен Openn'ны яңадан җибәрегез",
+      "updateAvailable": "Openn {{version}} бар. Көйләүләрдә яңартыгыз"
     }
   },
   "nodes": {
@@ -274,10 +277,16 @@
       "label": "ЯИ кулланылышын тикшерү",
       "hint": "Төен ChatGPT һәм Claude белән яхшы эшлиме икәнен күрсәтә"
     },
+    "autoDelayTest": {
+      "label": "Төеннәр ачылганда тизлекне тикшерү"
+    },
+    "autoUpdate": {
+      "label": "Automatic updates"
+    },
     "routing": "Routing",
     "aiNode": {
       "label": "Separate node for AI",
-      "hint": "Claude, ChatGPT and Gemini stay on the node you pick; other sites keep using your main node",
+      "hint": "Claude, ChatGPT and others stay on the node you pick; other sites use your main node",
       "node": "AI node",
       "choose": "Choose a node",
       "noResponse": "No response",
@@ -312,6 +321,24 @@
       "label": "Export logs",
       "done": "Logs saved to Downloads",
       "failed": "Couldn't export the logs. Try again"
+    },
+    "update": {
+      "label": "Check for updates",
+      "checking": "Checking for updates…",
+      "latest": "You're on the latest version (Openn {{version}})",
+      "ready": "Version {{version}} is ready. Restart Openn to finish updating; the network drops for a few seconds.",
+      "failed": "Couldn't check for updates. Try again later",
+      "installFailed": "The update didn't finish. Try again later",
+      "restart": "Restart now",
+      "later": "Later",
+      "ok": "OK",
+      "available": "Update to {{version}}",
+      "upToDate": "Latest",
+      "newVersion": "Update"
+    },
+    "feedback": {
+      "label": "Report a problem",
+      "failed": "Couldn't open the feedback page. Try again later"
     },
     "uninstall": {
       "label": "Uninstall Openn",
@@ -465,8 +492,8 @@
     "compare": {
       "slowTitle": "The node is slowing you down",
       "slowDesc": "Your broadband does {{direct}} Mbps, but only {{node}} Mbps through {{name}}. Switching nodes should speed it up",
-      "okTitle": "Speed looks normal",
       "okDesc": "Your broadband does {{direct}} Mbps, and {{node}} Mbps through the node. Going through a proxy is normally a bit slower",
+      "evenDesc": "Your broadband does {{direct}} Mbps, and {{node}} Mbps through the node. The node isn't slowing you down",
       "broadband": "Your broadband",
       "viaNode": "Through {{name}}",
       "ringLabel": "through node",

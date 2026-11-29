@@ -1,4 +1,9 @@
-use crate::{config::Config, singleton, utils::dirs};
+use crate::{
+    config::{Config, MixedPort},
+    core::{CoreManager, manager::RunningMode},
+    singleton,
+    utils::dirs,
+};
 use anyhow::Result;
 use chrono::Utc;
 use clash_verge_logging::{Type, logging};
@@ -12,9 +17,13 @@ use tauri_plugin_updater::{Update, UpdaterExt as _};
 
 pub struct SilentUpdater {
     update_ready: AtomicBool,
+    /// The last check found nothing newer; false until a check succeeds.
+    up_to_date: AtomicBool,
     pending_bytes: RwLock<Option<Vec<u8>>>,
     pending_update: RwLock<Option<Update>>,
     pending_version: RwLock<Option<String>>,
+    /// Newer release found while auto-update is off, so it was not downloaded.
+    available_version: RwLock<Option<String>>,
 }
 
 singleton!(SilentUpdater, SILENT_UPDATER);
@@ -23,14 +32,42 @@ impl SilentUpdater {
     const fn new() -> Self {
         Self {
             update_ready: AtomicBool::new(false),
+            up_to_date: AtomicBool::new(false),
             pending_bytes: RwLock::new(None),
             pending_update: RwLock::new(None),
             pending_version: RwLock::new(None),
+            available_version: RwLock::new(None),
         }
     }
 
     pub fn is_update_ready(&self) -> bool {
         self.update_ready.load(Ordering::Acquire)
+    }
+
+    pub fn is_up_to_date(&self) -> bool {
+        self.up_to_date.load(Ordering::Acquire)
+    }
+
+    pub fn pending_version(&self) -> Option<String> {
+        self.pending_version.read().clone()
+    }
+
+    pub fn available_version(&self) -> Option<String> {
+        self.available_version.read().clone()
+    }
+
+    /// Update traffic goes through Openn's own proxy while the Core runs, since GitHub is slow
+    /// or unreachable directly from China.
+    async fn updater_builder(app_handle: &tauri::AppHandle) -> tauri_plugin_updater::UpdaterBuilder {
+        let builder = app_handle.updater_builder();
+        if matches!(*CoreManager::global().get_running_mode(), RunningMode::NotRunning) {
+            return builder;
+        }
+        let port = MixedPort::desired().await;
+        match tauri::Url::parse(&format!("http://127.0.0.1:{port}")) {
+            Ok(proxy) => builder.proxy(proxy),
+            Err(_) => builder,
+        }
     }
 }
 
@@ -198,7 +235,7 @@ impl SilentUpdater {
 
         // Refresh metadata without re-downloading. Windows receives `/LANG` to suppress the
         // NSIS language dialog; see `packages/windows/installer.nsi`.
-        let updater_builder = app_handle.updater_builder();
+        let updater_builder = Self::updater_builder(app_handle).await;
         #[cfg(target_os = "windows")]
         let updater_builder = {
             let verge_lang = Config::verge().await.latest_arc().language.clone();
@@ -410,8 +447,7 @@ impl SilentUpdater {
     async fn check_and_download(&self, app_handle: &tauri::AppHandle) -> Result<()> {
         let auto_check = Config::verge().await.latest_arc().auto_check_update.unwrap_or(true);
         if !auto_check {
-            logging!(debug, Type::System, "Silent update skipped: auto_check_update is false");
-            return Ok(());
+            return self.check_available(app_handle).await;
         }
 
         if self.is_update_ready() {
@@ -419,14 +455,30 @@ impl SilentUpdater {
             return Ok(());
         }
 
+        self.download_latest(app_handle).await.map(|_| ())
+    }
+
+    /// Auto-update off means no download, but the user is still told a newer release exists.
+    async fn check_available(&self, app_handle: &tauri::AppHandle) -> Result<()> {
+        let updater = Self::updater_builder(app_handle).await.build()?;
+        let version = updater.check().await?.map(|update| update.version);
+        logging!(info, Type::System, "Silent updater: check only, available: {version:?}");
+        self.up_to_date.store(version.is_none(), Ordering::Release);
+        *self.available_version.write() = version;
+        Ok(())
+    }
+
+    /// Downloads a newer release if there is one and returns the version now ready to install.
+    async fn download_latest(&self, app_handle: &tauri::AppHandle) -> Result<Option<String>> {
         logging!(info, Type::System, "Silent updater: checking for updates...");
 
-        let updater = app_handle.updater()?;
+        let updater = Self::updater_builder(app_handle).await.build()?;
         let update = match updater.check().await {
             Ok(Some(update)) => update,
             Ok(None) => {
                 logging!(info, Type::System, "Silent updater: no update available");
-                return Ok(());
+                self.up_to_date.store(true, Ordering::Release);
+                return Ok(None);
             }
             Err(e) => {
                 logging!(warn, Type::System, "Silent updater: check failed: {e}");
@@ -434,6 +486,7 @@ impl SilentUpdater {
             }
         };
 
+        self.up_to_date.store(false, Ordering::Release);
         let version = update.version.clone();
         logging!(info, Type::System, "Silent updater: update available: v{version}");
 
@@ -449,7 +502,7 @@ impl SilentUpdater {
                 "info",
                 format!("New version v{version} contains breaking changes. Please update manually."),
             );
-            return Ok(());
+            return Ok(None);
         }
 
         logging!(info, Type::System, "Silent updater: downloading v{version}...");
@@ -482,6 +535,32 @@ impl SilentUpdater {
             Type::System,
             "Silent updater: v{version} ready for startup install on next launch"
         );
+        Ok(Some(version))
+    }
+
+    /// A user-triggered check, so it ignores `auto_check_update`.
+    pub async fn check_now(&self, app_handle: &tauri::AppHandle) -> Result<Option<String>> {
+        if let Some(version) = self.pending_version() {
+            return Ok(Some(version));
+        }
+        self.download_latest(app_handle).await
+    }
+
+    /// Installs the downloaded update in place; the caller restarts the app afterwards.
+    pub async fn install_pending(&self) -> Result<()> {
+        let update = self
+            .pending_update
+            .read()
+            .clone()
+            .ok_or_else(|| anyhow::anyhow!("no downloaded update"))?;
+        let bytes = self
+            .pending_bytes
+            .read()
+            .clone()
+            .ok_or_else(|| anyhow::anyhow!("no downloaded update"))?;
+
+        tokio::task::spawn_blocking(move || update.install(&bytes)).await??;
+        Self::delete_cache();
         Ok(())
     }
 

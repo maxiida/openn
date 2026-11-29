@@ -130,6 +130,7 @@ impl Handle {
 
     pub fn set_activation_policy_regular(&self) {
         let _ = self.set_activation_policy(tauri::ActivationPolicy::Regular);
+        crate::core::tray::dock_icon::reapply();
     }
 
     pub fn set_activation_policy_accessory(&self) {

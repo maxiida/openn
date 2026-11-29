@@ -32,7 +32,9 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDRFN0Q4Q0E3OUI1RUZFNkUKUldSdS9sNmJwNHg5VGpTRmZVRjI2OFpZcmZwcFByTlNGa2xjSTZhY25OVGwyQUlOWG5md1NvcloK",
-      "endpoints": [],
+      "endpoints": [
+        "https://github.com/maxiida/openn/releases/latest/download/latest.json"
+      ],
       "windows": {
         "installMode": "passive"
       }

@@ -29,7 +29,7 @@ use tauri::{
 #[cfg(target_os = "macos")]
 mod appearance;
 #[cfg(target_os = "macos")]
-mod dock_icon;
+pub(crate) mod dock_icon;
 #[cfg(target_os = "macos")]
 pub(crate) mod health;
 mod menu_def;

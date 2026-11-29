@@ -700,6 +700,9 @@ const SPEED_MODES: SpeedMode[] = ['node', 'direct', 'both']
 const isSlow = (mbps: number) =>
   ['fair', 'poor'].includes(mvpSpeedTier(mbps).id)
 
+// Within this share of broadband the node is not what limits the speed; runs vary by about this much.
+const NODE_PAR_RATIO = 0.9
+
 const useSpeedTest = () => {
   const { t } = useTranslation()
   const [mode, setMode] = useState<SpeedMode>('node')
@@ -952,7 +955,15 @@ const SpeedTab = ({
   const { mode, phase, progress, live, stage, outcome } = speed
   const headline =
     outcome?.mode === 'both' ? outcome.node.down : outcome?.reading.down
-  const slow = headline !== undefined && mode !== 'direct' && isSlow(headline)
+  // When broadband itself is just as slow, switching nodes cannot help.
+  const nodeHeldBack =
+    outcome?.mode !== 'both' ||
+    outcome.node.down < outcome.direct.down * NODE_PAR_RATIO
+  const slow =
+    headline !== undefined &&
+    mode !== 'direct' &&
+    isSlow(headline) &&
+    nodeHeldBack
 
   const filled = progress * SPEED_SEGMENTS
   const segments = Array.from(
@@ -1026,10 +1037,14 @@ const SpeedTab = ({
     }
     title = slow
       ? t('mvp.speedTest.compare.slowTitle')
-      : t('mvp.speedTest.compare.okTitle')
+      : t('mvp.speedTest.result.node', {
+          tier: mvpSpeedTier(outcome.node.down).label,
+        })
     description = slow
       ? t('mvp.speedTest.compare.slowDesc', params)
-      : t('mvp.speedTest.compare.okDesc', params)
+      : nodeHeldBack
+        ? t('mvp.speedTest.compare.okDesc', params)
+        : t('mvp.speedTest.compare.evenDesc', params)
   } else {
     const down = outcome?.reading.down ?? 0
     const tier = mvpSpeedTier(down)

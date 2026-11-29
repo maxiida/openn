@@ -868,6 +868,7 @@ interface IVergeConfig {
   theme_mode?: 'light' | 'dark' | 'system'
   enable_glass?: boolean
   enable_ai_check?: boolean
+  enable_auto_delay_test?: boolean
   enable_ai_node?: boolean
   ai_node?: string
   traffic_graph?: boolean

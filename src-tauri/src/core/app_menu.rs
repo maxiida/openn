@@ -10,6 +10,8 @@ use tauri::{
 use tauri_plugin_dialog::{DialogExt as _, MessageDialogKind};
 
 const SETTINGS: &str = "app_menu_settings";
+const CHECK_UPDATE: &str = "app_menu_check_update";
+const FEEDBACK: &str = "app_menu_feedback";
 const EXPORT_LOGS: &str = "app_menu_export_logs";
 const REPAIR: &str = "app_menu_repair";
 const UNINSTALL: &str = "app_menu_uninstall";
@@ -20,6 +22,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let settings = MenuItem::with_id(app, SETTINGS, t!("menu.settings"), true, Some("Cmd+,"))?;
     let app_menu = SubmenuBuilder::new(app, "Openn")
         .about_with_text(t!("menu.about"), Some(about_metadata()?))
+        .text(CHECK_UPDATE, t!("menu.checkUpdate"))
         .separator()
         .item(&settings)
         .separator()
@@ -39,6 +42,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .select_all_with_text(t!("menu.selectAll"))
         .build()?;
     let help_menu = SubmenuBuilder::new(app, t!("menu.help"))
+        .text(FEEDBACK, t!("menu.feedback"))
         .text(REPAIR, t!("menu.repair"))
         .text(EXPORT_LOGS, t!("menu.exportLogs"))
         .separator()
@@ -97,6 +101,12 @@ pub fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     match event.id.as_ref() {
         SETTINGS => open_settings("/settings"),
         // The settings page owns the confirmation dialogs for these.
+        CHECK_UPDATE => open_settings("/settings?help=update"),
+        FEEDBACK => {
+            if let Err(err) = crate::cmd::open_feedback_issue() {
+                logging!(warn, Type::System, "Failed to open the feedback page: {err:?}");
+            }
+        }
         REPAIR => open_settings("/settings?help=repair"),
         UNINSTALL => open_settings("/settings?help=uninstall"),
         EXPORT_LOGS => {

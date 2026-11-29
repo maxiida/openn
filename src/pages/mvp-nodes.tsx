@@ -8,7 +8,12 @@ import {
   Typography,
 } from '@mui/material'
 import { alpha, keyframes, type Theme } from '@mui/material/styles'
-import { BookmarkIcon, TimerIcon } from '@radix-ui/react-icons'
+import {
+  BookmarkFilledIcon,
+  BookmarkIcon,
+  ReloadIcon,
+  TimerIcon,
+} from '@radix-ui/react-icons'
 import { useLockFn } from 'ahooks'
 import i18n from 'i18next'
 import {
@@ -17,7 +22,6 @@ import {
   ChevronDownIcon,
   ChevronLeftIcon,
   CornerDownLeftIcon,
-  RefreshCwIcon,
   ScanLineIcon,
   SquareCheckIcon,
   SquareIcon,
@@ -26,7 +30,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Navigate, useNavigate } from 'react-router'
+import { Navigate, useLocation, useNavigate } from 'react-router'
 
 import { BaseDialog } from '@/components/base'
 import { MvpPage } from '@/components/mvp/mvp-page'
@@ -58,6 +62,7 @@ import {
   importAndActivateMvpProfile,
   importAndActivateMvpQrPayload,
 } from '@/services/mvp'
+import { disconnectMvp } from '@/services/mvp-connection'
 import { showNotice } from '@/services/notice-service'
 import type { InteractableProxyMember } from '@/types/proxy-view'
 import { classifyDelay } from '@/utils/delay'
@@ -96,11 +101,12 @@ const roundedHighlight = (active: boolean) => ({
     inset: '3px 0',
     zIndex: -1,
     borderRadius: 2,
-    bgcolor: active ? 'action.selected' : 'transparent',
+    bgcolor: (theme: Theme) =>
+      active ? alpha(theme.palette.text.primary, 0.035) : 'transparent',
     transition: 'background-color 0.15s',
   },
   '&:hover::before, &:focus-visible::before': {
-    bgcolor: active ? 'action.selected' : 'action.hover',
+    bgcolor: 'action.hover',
   },
 })
 
@@ -171,8 +177,14 @@ const aiTagSx = (tag: AiTag) => {
     : { color: 'text.secondary', bgcolor: 'action.hover' }
 }
 
+export interface MvpNodesState {
+  addSubscription?: boolean
+}
+
 const MvpNodesPage = () => {
   const { t } = useTranslation()
+  const addRequested =
+    (useLocation().state as MvpNodesState | null)?.addSubscription === true
   const { verge } = useVerge()
   const aiEnabled = verge?.enable_ai_check !== false
   const navigate = useNavigate()
@@ -212,7 +224,13 @@ const MvpNodesPage = () => {
     kind: 'activate' | 'update'
   } | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<IProfileItem | null>(null)
-  const [subscriptionsOpen, setSubscriptionsOpen] = useState(false)
+  const [subscriptionsOpen, setSubscriptionsOpen] = useState(addRequested)
+  const urlInputRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (!addRequested) return
+    urlInputRef.current?.focus()
+    urlInputRef.current?.scrollIntoView({ block: 'center' })
+  }, [addRequested])
   const [deleting, setDeleting] = useState(false)
   const deleteSteps = useMvpSteps()
   const updateSteps = useMvpSteps()
@@ -444,8 +462,17 @@ const MvpNodesPage = () => {
       deleteSteps.report(2, 3)
       if (remainingProfiles.current) {
         await ensureMvpMode()
-        await refreshAll()
+      } else {
+        // With no subscription left the core runs without nodes, so a connection left in place
+        // would read as connected while routing nothing through a node.
+        await disconnectMvp().catch((error) => {
+          console.error(
+            '[Proxy MVP] Disconnecting after the last deletion failed:',
+            error,
+          )
+        })
       }
+      await refreshAll()
       deleteSteps.report(3, 3)
       setDeleteTarget(null)
       showNotice.success(t('mvp.subscriptions.notices.deleted'))
@@ -621,7 +648,7 @@ const MvpNodesPage = () => {
           display: 'grid',
           gridTemplateColumns: pinDraft
             ? '28px minmax(0, 1fr) auto'
-            : 'minmax(0, 1fr) auto',
+            : '18px minmax(0, 1fr) auto',
           alignItems: 'center',
           gap: 1.5,
           border: 0,
@@ -636,7 +663,7 @@ const MvpNodesPage = () => {
           '&:disabled': { cursor: 'default', opacity: 0.72 },
         }}
       >
-        {pinDraft && (
+        {pinDraft ? (
           <Box sx={{ display: 'grid', placeItems: 'center' }}>
             {pinChecked ? (
               <Box
@@ -652,16 +679,28 @@ const MvpNodesPage = () => {
               />
             )}
           </Box>
+        ) : (
+          <Box sx={{ display: 'grid', placeItems: 'center' }}>
+            {selected ? (
+              <Box
+                component={CheckIcon}
+                size={18}
+                strokeWidth={1.5}
+                sx={{ color: 'primary.main' }}
+              />
+            ) : (
+              pinned.has(name) && (
+                <Box
+                  component={BookmarkFilledIcon}
+                  width={14}
+                  height={14}
+                  sx={{ color: 'primary.main' }}
+                />
+              )
+            )}
+          </Box>
         )}
         <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
-          {!pinDraft && pinned.has(name) && (
-            <Box
-              component={BookmarkIcon}
-              width={14}
-              height={14}
-              sx={{ color: 'primary.main', mr: 0.75, flexShrink: 0 }}
-            />
-          )}
           <Typography
             noWrap
             sx={{ fontSize: 15.5, fontWeight: selected ? 600 : 450 }}
@@ -1005,7 +1044,7 @@ const MvpNodesPage = () => {
                       alignItems: 'center',
                       borderBottom: 1,
                       borderColor: 'divider',
-                      ...roundedHighlight(active && subscriptionsOpen),
+                      ...roundedHighlight(false),
                       '&:hover .profile-actions, &:focus-within .profile-actions':
                         { opacity: 1 },
                     }}
@@ -1037,6 +1076,24 @@ const MvpNodesPage = () => {
                         '&:disabled': { cursor: 'default' },
                       }}
                     >
+                      <Box
+                        sx={{
+                          width: 18,
+                          mr: 1.5,
+                          flexShrink: 0,
+                          display: 'grid',
+                          placeItems: 'center',
+                        }}
+                      >
+                        {active && (
+                          <Box
+                            component={CheckIcon}
+                            size={18}
+                            strokeWidth={1.5}
+                            sx={{ color: 'primary.main' }}
+                          />
+                        )}
+                      </Box>
                       <Box sx={{ minWidth: 0 }}>
                         <Typography
                           noWrap
@@ -1067,29 +1124,46 @@ const MvpNodesPage = () => {
                       {activating && (
                         <Box
                           sx={{
-                            width: 32,
-                            height: 32,
+                            width: 25,
+                            height: 25,
                             display: 'grid',
                             placeItems: 'center',
                           }}
                         >
-                          <MvpProgressRing size={16} />
+                          <MvpProgressRing size={15} />
                         </Box>
                       )}
                       {!activating && profile.type === 'remote' && (
-                        <Tooltip title={t('mvp.subscriptions.update')}>
+                        <Tooltip
+                          title={
+                            active ? (
+                              <MvpShortcutHint
+                                label={t('mvp.subscriptions.update')}
+                                shortcut={`${mvpCommandKey}U`}
+                              />
+                            ) : (
+                              t('mvp.subscriptions.update')
+                            )
+                          }
+                        >
                           <span>
                             <IconButton
+                              size="small"
                               aria-label={t('mvp.subscriptions.update')}
+                              aria-keyshortcuts={
+                                active
+                                  ? `${mvpCommandKey === '⌘' ? 'Meta' : 'Control'}+U`
+                                  : undefined
+                              }
                               disabled={profileAction !== null || importing}
                               onClick={() => void onUpdateProfile(profile)}
                             >
                               <MvpProgressRing
                                 busy={updating}
-                                size={17}
+                                size={15}
                                 segments={updateSteps.segments}
                               >
-                                <RefreshCwIcon size={17} />
+                                <ReloadIcon width={14} height={14} />
                               </MvpProgressRing>
                             </IconButton>
                           </span>
@@ -1099,6 +1173,7 @@ const MvpNodesPage = () => {
                         <Tooltip title={t('mvp.subscriptions.delete')}>
                           <span>
                             <IconButton
+                              size="small"
                               aria-label={t('mvp.subscriptions.delete')}
                               disabled={profileAction !== null || importing}
                               onClick={() => setDeleteTarget(profile)}
@@ -1110,7 +1185,7 @@ const MvpNodesPage = () => {
                                 },
                               }}
                             >
-                              <Trash2Icon size={17} />
+                              <Trash2Icon size={15} />
                             </IconButton>
                           </span>
                         </Tooltip>
@@ -1122,7 +1197,12 @@ const MvpNodesPage = () => {
             })}
           </Box>
 
-          <Collapse in={subscriptionsOpen}>
+          <Collapse
+            in={subscriptionsOpen}
+            onEntered={(node) =>
+              node.scrollIntoView({ block: 'end', behavior: 'smooth' })
+            }
+          >
             <Box
               sx={{
                 minHeight: 60,
@@ -1142,13 +1222,15 @@ const MvpNodesPage = () => {
                   display: 'flex',
                   alignItems: 'center',
                   borderRadius: 2,
-                  bgcolor: 'action.hover',
-                  transition: 'background-color 0.15s',
-                  '&:focus-within': { bgcolor: 'action.selected' },
+                  border: 1,
+                  borderColor: 'divider',
+                  transition: 'border-color 0.15s',
+                  '&:focus-within': { borderColor: 'text.disabled' },
                 }}
               >
                 <InputBase
                   fullWidth
+                  inputRef={urlInputRef}
                   value={url}
                   disabled={importing}
                   onChange={(event) => setUrl(event.target.value)}

@@ -110,6 +110,13 @@ const createComponents = (
               backgroundColor: alpha(palette.main, 0.45),
               color: alpha(palette.contrastText, 0.9),
             },
+            // A centered loading indicator replaces the label instead of drawing over it.
+            '&.Mui-disabled.MuiButton-loadingPositionCenter': {
+              color: 'transparent',
+              '& .MuiButton-loadingIndicator': {
+                color: alpha(palette.contrastText, 0.9),
+              },
+            },
           }
         },
         // Outlined is the secondary action: a flat neutral fill instead of a border.
@@ -384,12 +391,12 @@ ${css}
 // dark shades only for its own palette keys, and the pills colour their text with those shades.
 const SCALE_COLORS = {
   light: {
-    lime: { main: '#5E8A1F', light: '#7FA83A', dark: '#4A6E18' },
-    yellow: { main: '#A87A0A', light: '#C9971F', dark: '#86610A' },
+    lime: { main: '#6AA61A', light: '#86C232', dark: '#557F15' },
+    yellow: { main: '#D19A00', light: '#E8B320', dark: '#A87B00' },
   },
   dark: {
-    lime: { main: '#A6C45C', light: '#BCD37C', dark: '#86A23F' },
-    yellow: { main: '#D8B449', light: '#E3C66E', dark: '#B8962F' },
+    lime: { main: '#A8D84A', light: '#BEE36F', dark: '#8AB832' },
+    yellow: { main: '#FFD23F', light: '#FFDD6B', dark: '#E0B320' },
   },
 }
 

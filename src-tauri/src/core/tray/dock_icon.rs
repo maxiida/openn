@@ -18,6 +18,18 @@ pub fn set(state: Option<bool>) {
         return;
     }
     logging!(info, Type::Tray, "dock icon state: {state:?}");
+    draw(state);
+}
+
+/// Switching back to the regular activation policy puts the bundle icon back on the Dock tile.
+pub fn reapply() {
+    let applied = *APPLIED.lock();
+    if let Some(state) = applied {
+        draw(state);
+    }
+}
+
+fn draw(state: Option<bool>) {
     let _ = handle::Handle::app_handle().run_on_main_thread(move || {
         let Some(mtm) = MainThreadMarker::new() else {
             return;

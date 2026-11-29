@@ -197,6 +197,28 @@ export async function exportLogs() {
   return invoke<void>('export_logs')
 }
 
+/** Resolves to the version downloaded and ready to install, or null when up to date. */
+export async function checkAppUpdate() {
+  return invoke<string | null>('check_app_update')
+}
+
+/** `upToDate` stays false until a check succeeds, so neither field set means unknown. */
+export async function getUpdateStatus() {
+  return invoke<{
+    ready: string | null
+    available: string | null
+    up_to_date: boolean
+  }>('get_update_status')
+}
+
+export async function installAppUpdate() {
+  return invoke<void>('install_app_update')
+}
+
+export async function openFeedbackIssue() {
+  return invoke<void>('open_feedback_issue')
+}
+
 export type RunningMode = 'Service' | 'Sidecar' | 'NotRunning'
 
 type ServiceHealth =

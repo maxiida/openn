@@ -405,6 +405,7 @@ export interface TranslationResources {
       }
       home: {
         actions: {
+          addSubscription: string
           changeNode: string
           connect: string
           disconnect: string
@@ -485,6 +486,8 @@ export interface TranslationResources {
           qrImportSuccess: string
           setupIncomplete: string
           speedTestFailed: string
+          updateAvailable: string
+          updateReady: string
         }
         partialProxy: string
         routing: {
@@ -637,13 +640,23 @@ export interface TranslationResources {
           system: string
           theme: string
         }
+        autoDelayTest: {
+          label: string
+        }
         autoLaunch: {
           failed: string
           hint: string
           label: string
         }
+        autoUpdate: {
+          label: string
+        }
         exportLogs: {
           done: string
+          failed: string
+          label: string
+        }
+        feedback: {
           failed: string
           label: string
         }
@@ -674,6 +687,20 @@ export interface TranslationResources {
           confirm: string
           failed: string
           label: string
+        }
+        update: {
+          available: string
+          checking: string
+          failed: string
+          installFailed: string
+          label: string
+          later: string
+          latest: string
+          newVersion: string
+          ok: string
+          ready: string
+          restart: string
+          upToDate: string
         }
       }
       speed: {
@@ -706,9 +733,9 @@ export interface TranslationResources {
         }
         compare: {
           broadband: string
+          evenDesc: string
           latencyValue: string
           okDesc: string
-          okTitle: string
           ringLabel: string
           slowDesc: string
           slowTitle: string

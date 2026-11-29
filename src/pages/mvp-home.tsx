@@ -10,7 +10,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material'
-import { GearIcon, ReloadIcon } from '@radix-ui/react-icons'
+import { GearIcon, PlusIcon, ReloadIcon } from '@radix-ui/react-icons'
 import { useLockFn } from 'ahooks'
 import dayjs from 'dayjs'
 import {
@@ -43,6 +43,7 @@ import { useMvpSteps } from '@/hooks/use-mvp-steps'
 import { fetchProfilesIntoCache, useProfiles } from '@/hooks/use-profiles'
 import { useVerge } from '@/hooks/use-verge'
 import { useVisibility } from '@/hooks/use-visibility'
+import type { MvpNodesState } from '@/pages/mvp-nodes'
 import { useAppRefreshers } from '@/providers/app-data-context'
 import {
   aiVerdictColor,
@@ -52,6 +53,7 @@ import {
 import {
   getPreflightReport,
   getRuntimeState,
+  getUpdateStatus,
   type PreflightReport,
   updateProfile,
 } from '@/services/cmds'
@@ -67,7 +69,7 @@ import {
   MvpConnectionError,
 } from '@/services/mvp-connection'
 import { showNotice } from '@/services/notice-service'
-import { revalidateQueries } from '@/services/query-client'
+import { revalidateQueries, useQuery } from '@/services/query-client'
 import {
   checkMvpSites,
   MVP_SITES,
@@ -118,6 +120,9 @@ const median = (values: number[]) => {
     : Math.round((sorted[mid - 1] + sorted[mid]) / 2)
 }
 
+// Each version is announced once, not on every launch.
+const UPDATE_NOTICE_KEY = 'openn.update-notice-version'
+
 const MvpHomePage = () => {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -159,6 +164,22 @@ const MvpHomePage = () => {
   const [setupOpen, setSetupOpen] = useState(false)
   const [preflight, setPreflight] = useState<PreflightReport | null>(null)
   const activationAttemptRef = useRef<string | null>(null)
+  // Same query as Settings; the background check lands about 10 seconds after launch.
+  const { data: updateStatus } = useQuery({
+    queryKey: ['getUpdateStatus'],
+    queryFn: getUpdateStatus,
+    refetchInterval: 60_000,
+  })
+  useEffect(() => {
+    const version = updateStatus?.ready ?? updateStatus?.available
+    if (!version || localStorage.getItem(UPDATE_NOTICE_KEY) === version) return
+    localStorage.setItem(UPDATE_NOTICE_KEY, version)
+    showNotice.info(
+      updateStatus?.ready
+        ? t('mvp.home.notices.updateReady', { version })
+        : t('mvp.home.notices.updateAvailable', { version }),
+    )
+  }, [t, updateStatus])
   const dailyUpdateAttemptRef = useRef<string | null>(null)
   const delayReadingRef = useRef<DelayReading | null>(null)
   const [delayReading, setDelayReading] = useState<DelayReading | null>(null)
@@ -489,10 +510,13 @@ const MvpHomePage = () => {
     },
   )
 
-  const openNodes = () => {
-    if (group) void testMainGroup(group.name, members, timeout)
-    navigate('/nodes')
+  const goToNodes = (state?: MvpNodesState) => {
+    if (group && verge?.enable_auto_delay_test !== false) {
+      void testMainGroup(group.name, members, timeout)
+    }
+    navigate('/nodes', { state })
   }
+  const openNodes = () => goToNodes()
 
   useMvpShortcuts([
     {
@@ -678,6 +702,16 @@ const MvpHomePage = () => {
       (sitesDown.length > 0 ||
         delayState === 'timeout' ||
         delayState === 'error'))
+  const addButton = (
+    <Tooltip title={t('mvp.home.actions.addSubscription')}>
+      <IconButton
+        aria-label={t('mvp.home.actions.addSubscription')}
+        onClick={() => goToNodes({ addSubscription: true })}
+      >
+        <PlusIcon width={16} height={16} />
+      </IconButton>
+    </Tooltip>
+  )
   const checkButton = (
     <Tooltip
       title={
@@ -708,6 +742,7 @@ const MvpHomePage = () => {
       title="Openn"
       trailing={
         <Box sx={{ display: 'flex', gap: 0.5 }}>
+          {addButton}
           {checkButton}
           {settingsButton}
         </Box>

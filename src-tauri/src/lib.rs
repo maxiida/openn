@@ -129,6 +129,10 @@ mod app_init {
             cmd::get_network_interfaces,
             cmd::get_system_hostname,
             cmd::restart_app,
+            cmd::check_app_update,
+            cmd::get_update_status,
+            cmd::install_app_update,
+            cmd::open_feedback_issue,
             cmd::restart_core,
             cmd::upgrade_clash_core,
             cmd::get_runtime_state,
@@ -372,9 +376,6 @@ pub fn run() -> std::process::ExitCode {
         }
 
         pub fn handle_window_close(api: &tauri::WindowEvent) {
-            #[cfg(target_os = "macos")]
-            handle::Handle::global().set_activation_policy_accessory();
-
             if core::handle::Handle::global().is_exiting() {
                 return;
             }

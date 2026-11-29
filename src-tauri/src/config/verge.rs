@@ -32,6 +32,9 @@ pub struct IVerge {
     /// Checks whether the current node suits AI services such as ChatGPT and Claude.
     pub enable_ai_check: Option<bool>,
 
+    /// Tests every node's delay when the nodes page opens.
+    pub enable_auto_delay_test: Option<bool>,
+
     /// Routes AI services through `ai_node` instead of the main node.
     pub enable_ai_node: Option<bool>,
 
@@ -344,6 +347,7 @@ impl IVerge {
             theme_mode: Some("system".into()),
             enable_glass: Some(false),
             enable_ai_check: Some(true),
+            enable_auto_delay_test: Some(true),
             #[cfg(not(target_os = "windows"))]
             env_type: Some("bash".into()),
             #[cfg(target_os = "windows")]
@@ -387,7 +391,7 @@ impl IVerge {
             use_default_bypass: Some(true),
             proxy_guard_duration: Some(30),
             auto_close_connection: Some(true),
-            auto_check_update: Some(false),
+            auto_check_update: Some(true),
             enable_builtin_enhanced: Some(true),
             auto_log_clean: Some(2), // 1: 1天, 2: 7天, 3: 30天, 4: 90天
             enable_auto_backup_schedule: Some(false),
@@ -432,6 +436,7 @@ impl IVerge {
         patch!(theme_mode);
         patch!(enable_glass);
         patch!(enable_ai_check);
+        patch!(enable_auto_delay_test);
         patch!(enable_ai_node);
         patch!(ai_node);
         patch!(tray_event);

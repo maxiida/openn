@@ -275,11 +275,6 @@ impl WindowManager {
         if let Some(window) = Self::get_main_window() {
             let _ = window.destroy();
             logging!(info, Type::Window, "窗口已摧毁");
-            #[cfg(target_os = "macos")]
-            {
-                logging!(debug, Type::Window, "应用 macOS 特定的激活策略");
-                handle::Handle::global().set_activation_policy_accessory();
-            }
             return WindowOperationResult::Destroyed;
         }
         WindowOperationResult::Failed

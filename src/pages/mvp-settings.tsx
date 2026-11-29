@@ -3,6 +3,7 @@ import {
   Box,
   Button,
   ButtonBase,
+  CircularProgress,
   Collapse,
   Divider,
   IconButton,
@@ -13,7 +14,12 @@ import {
 } from '@mui/material'
 import { getVersion } from '@tauri-apps/api/app'
 import { useLockFn } from 'ahooks'
-import { ChevronLeftIcon, ChevronRightIcon, CircleHelpIcon } from 'lucide-react'
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CircleHelpIcon,
+  Trash2Icon,
+} from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -32,7 +38,15 @@ import { useMvpShortcuts } from '@/hooks/use-mvp-shortcuts'
 import { useMvpSteps } from '@/hooks/use-mvp-steps'
 import { useVerge } from '@/hooks/use-verge'
 import { useAppRefreshers } from '@/providers/app-data-context'
-import { exitApp, exportLogs, uninstallService } from '@/services/cmds'
+import {
+  checkAppUpdate,
+  exitApp,
+  exportLogs,
+  getUpdateStatus,
+  installAppUpdate,
+  openFeedbackIssue,
+  uninstallService,
+} from '@/services/cmds'
 import delayManager from '@/services/delay'
 import { resolveLanguage } from '@/services/i18n'
 import { MvpConnectionError, repairMvp } from '@/services/mvp-connection'
@@ -42,6 +56,12 @@ import getSystem from '@/utils/get-system'
 import { formatMvpDelay, mvpDelayColor } from '@/utils/main-proxy-group'
 
 type ThemeMode = NonNullable<IVergeConfig['theme_mode']>
+
+type UpdateState =
+  | { stage: 'checking' }
+  | { stage: 'latest' }
+  | { stage: 'ready'; version: string }
+  | { stage: 'failed' }
 
 const SUPPORTS_GLASS = getSystem() === 'macos'
 
@@ -83,9 +103,34 @@ const rowSx = {
   font: 'inherit',
 } as const
 
-const RowLabel = ({ label, hint }: { label: string; hint?: string }) => (
+const tagSx = {
+  px: 0.75,
+  borderRadius: 999,
+  fontSize: 11,
+  fontWeight: 600,
+  lineHeight: '18px',
+} as const
+
+const mutedTagSx = {
+  ...tagSx,
+  color: 'text.secondary',
+  bgcolor: 'action.hover',
+} as const
+
+const RowLabel = ({
+  label,
+  hint,
+  badge,
+}: {
+  label: string
+  hint?: string
+  badge?: ReactNode
+}) => (
   <Box sx={{ minWidth: 0 }}>
-    <Typography sx={{ fontSize: 15.5, fontWeight: 500 }}>{label}</Typography>
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+      <Typography sx={{ fontSize: 15.5, fontWeight: 500 }}>{label}</Typography>
+      {badge}
+    </Box>
     {hint && (
       <Typography color="textSecondary" sx={{ fontSize: 12.5, mt: 0.25 }}>
         {hint}
@@ -97,14 +142,16 @@ const RowLabel = ({ label, hint }: { label: string; hint?: string }) => (
 const Row = ({
   label,
   hint,
+  badge,
   children,
 }: {
   label: string
   hint?: string
+  badge?: ReactNode
   children: ReactNode
 }) => (
   <Box sx={rowSx}>
-    <RowLabel label={label} hint={hint} />
+    <RowLabel label={label} hint={hint} badge={badge} />
     {children}
   </Box>
 )
@@ -124,6 +171,16 @@ const MvpSettingsPage = () => {
   const [uninstallOpen, setUninstallOpen] = useState(false)
   const [uninstalling, setUninstalling] = useState(false)
   const [helpAnchor, setHelpAnchor] = useState<HTMLElement | null>(null)
+  const [update, setUpdate] = useState<UpdateState | null>(null)
+  const [installing, setInstalling] = useState(false)
+  // The background check lands about 10 seconds after launch.
+  const { data: updateStatus } = useQuery({
+    queryKey: ['getUpdateStatus'],
+    queryFn: getUpdateStatus,
+    refetchInterval: 60_000,
+  })
+  const readyUpdate = updateStatus?.ready ?? null
+  const newVersion = readyUpdate ?? updateStatus?.available ?? null
   const aiNode = useAiNode()
   const [aiPickerOpen, setAiPickerOpen] = useState(false)
   const { group: mainGroup, delays, timeout } = useMainProxyGroup()
@@ -151,10 +208,11 @@ const MvpSettingsPage = () => {
     { key: 'Escape', allowInControl: true, onPress: () => navigate('/') },
   ])
 
-  // The app menu's Help items land here as ?help=repair or ?help=uninstall.
+  // The app menu's items land here as ?help=repair, ?help=uninstall or ?help=update.
   if (menuActionKey !== handledMenuActionKey) {
     setHandledMenuActionKey(menuActionKey)
     if (menuAction === 'repair') setRepairOpen(true)
+    if (menuAction === 'update') setUpdate({ stage: 'checking' })
     if (menuAction === 'uninstall') setUninstallOpen(true)
   }
 
@@ -250,6 +308,50 @@ const MvpSettingsPage = () => {
     }
   })
 
+  const checking = update?.stage === 'checking'
+  // Closing the dialog mid-check drops the result.
+  useEffect(() => {
+    if (!checking) return
+    let current = true
+    checkAppUpdate()
+      .then((ready) => {
+        void revalidateQueries([['getUpdateStatus']])
+        if (current)
+          setUpdate(
+            ready ? { stage: 'ready', version: ready } : { stage: 'latest' },
+          )
+      })
+      .catch((error) => {
+        console.error('[Proxy MVP] Update check failed:', error)
+        if (current) setUpdate({ stage: 'failed' })
+      })
+    return () => {
+      current = false
+    }
+  }, [checking])
+
+  const onInstallUpdate = useLockFn(async () => {
+    setInstalling(true)
+    try {
+      // Resolves only if the restart was refused; otherwise the app is gone.
+      await installAppUpdate()
+    } catch (error) {
+      console.error('[Proxy MVP] Update install failed:', error)
+      showNotice.error(t('mvp.settings.update.installFailed'))
+    } finally {
+      setInstalling(false)
+    }
+  })
+
+  const onFeedback = () => {
+    openFeedbackIssue().catch((error) => {
+      console.error('[Proxy MVP] Opening feedback failed:', error)
+      showNotice.error(t('mvp.settings.feedback.failed'))
+    })
+  }
+
+  const closeUpdate = () => !installing && setUpdate(null)
+
   const onUninstall = useLockFn(async () => {
     setUninstalling(true)
     try {
@@ -283,19 +385,41 @@ const MvpSettingsPage = () => {
           >
             {t('mvp.settings.help')}
           </Button>
-          <Typography
-            color="textDisabled"
-            sx={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }}
-          >
-            {version ? `Openn ${version}` : ''}
-          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+            <Typography
+              color="textDisabled"
+              sx={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }}
+            >
+              {version ? `Openn ${version}` : ''}
+            </Typography>
+            {version && import.meta.env.DEV && (
+              <Box
+                component="span"
+                sx={{
+                  px: 0.625,
+                  borderRadius: 0.75,
+                  border: 1,
+                  borderColor: 'divider',
+                  color: 'text.secondary',
+                  fontSize: 10,
+                  fontWeight: 600,
+                  lineHeight: '16px',
+                }}
+              >
+                Dev
+              </Box>
+            )}
+          </Box>
           <Menu
             anchorEl={helpAnchor}
             open={Boolean(helpAnchor)}
             onClose={() => setHelpAnchor(null)}
             anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
             transformOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-            slotProps={{ paper: { sx: { mt: -1 } } }}
+            slotProps={{
+              paper: { sx: { mt: -1, minWidth: 0 } },
+              list: { sx: { '& .MuiMenuItem-root': { gap: 1.25, pr: 2 } } },
+            }}
           >
             <MenuItem
               onClick={() => {
@@ -304,6 +428,23 @@ const MvpSettingsPage = () => {
               }}
             >
               {t('mvp.settings.onboarding')}
+            </MenuItem>
+            <MenuItem
+              disabled={checking}
+              onClick={() => {
+                setHelpAnchor(null)
+                setUpdate({ stage: 'checking' })
+              }}
+            >
+              {t('mvp.settings.update.label')}
+            </MenuItem>
+            <MenuItem
+              onClick={() => {
+                setHelpAnchor(null)
+                onFeedback()
+              }}
+            >
+              {t('mvp.settings.feedback.label')}
             </MenuItem>
             <MenuItem
               disabled={repairing}
@@ -337,6 +478,7 @@ const MvpSettingsPage = () => {
                 },
               }}
             >
+              <Trash2Icon size={16} />
               {t('mvp.settings.uninstall.label')}
             </MenuItem>
           </Menu>
@@ -388,6 +530,64 @@ const MvpSettingsPage = () => {
               }}
             />
           </Row>
+          <Row label={t('mvp.settings.autoDelayTest.label')}>
+            <Switch
+              checked={verge?.enable_auto_delay_test !== false}
+              disabled={!verge}
+              onChange={(_, checked) =>
+                onPreference({ enable_auto_delay_test: checked })
+              }
+              slotProps={{
+                input: {
+                  'aria-label': t('mvp.settings.autoDelayTest.label'),
+                },
+              }}
+            />
+          </Row>
+          <Row
+            label={t('mvp.settings.autoUpdate.label')}
+            badge={
+              newVersion ? (
+                <Tooltip
+                  title={t('mvp.settings.update.available', {
+                    version: newVersion,
+                  })}
+                >
+                  <ButtonBase
+                    onClick={() =>
+                      setUpdate(
+                        readyUpdate
+                          ? { stage: 'ready', version: readyUpdate }
+                          : { stage: 'checking' },
+                      )
+                    }
+                    sx={(theme) => ({
+                      ...tagSx,
+                      color: 'success.main',
+                      bgcolor: alpha(theme.palette.success.main, 0.14),
+                    })}
+                  >
+                    {t('mvp.settings.update.newVersion')}
+                  </ButtonBase>
+                </Tooltip>
+              ) : updateStatus?.up_to_date ? (
+                <Box component="span" sx={mutedTagSx}>
+                  {t('mvp.settings.update.upToDate')}
+                </Box>
+              ) : undefined
+            }
+          >
+            <Switch
+              checked={verge?.auto_check_update !== false}
+              disabled={!verge}
+              onChange={(_, checked) =>
+                onPreference({ auto_check_update: checked })
+              }
+              slotProps={{
+                input: { 'aria-label': t('mvp.settings.autoUpdate.label') },
+              }}
+            />
+          </Row>
           <Row label={t('mvp.settings.language.label')}>
             <MvpSegmented
               label={t('mvp.settings.language.label')}
@@ -405,18 +605,7 @@ const MvpSettingsPage = () => {
         <Section
           title={t('mvp.settings.routing')}
           badge={
-            <Box
-              component="span"
-              sx={(theme) => ({
-                px: 0.75,
-                borderRadius: 999,
-                fontSize: 11,
-                fontWeight: 600,
-                lineHeight: '18px',
-                color: 'primary.main',
-                bgcolor: alpha(theme.palette.primary.main, 0.14),
-              })}
-            >
+            <Box component="span" sx={mutedTagSx}>
               Beta
             </Box>
           }
@@ -524,6 +713,43 @@ const MvpSettingsPage = () => {
         selected={aiNode.member ? aiNode.name : null}
         onClose={onAiPickerClose}
       />
+
+      <BaseDialog
+        open={update !== null}
+        title={t('mvp.settings.update.label')}
+        okBtn={
+          update?.stage === 'ready'
+            ? t('mvp.settings.update.restart')
+            : t('mvp.settings.update.ok')
+        }
+        cancelBtn={
+          checking ? t('mvp.common.cancel') : t('mvp.settings.update.later')
+        }
+        disableCancel={!checking && update?.stage !== 'ready'}
+        disableOk={checking}
+        loading={installing}
+        onClose={closeUpdate}
+        onCancel={closeUpdate}
+        onOk={update?.stage === 'ready' ? onInstallUpdate : closeUpdate}
+        contentSx={{ width: { xs: 280, sm: 300 } }}
+      >
+        <Typography variant="body2">
+          {checking && (
+            <Box
+              component="span"
+              sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}
+            >
+              <CircularProgress size={14} color="inherit" />
+              {t('mvp.settings.update.checking')}
+            </Box>
+          )}
+          {update?.stage === 'latest' &&
+            t('mvp.settings.update.latest', { version })}
+          {update?.stage === 'ready' &&
+            t('mvp.settings.update.ready', { version: update.version })}
+          {update?.stage === 'failed' && t('mvp.settings.update.failed')}
+        </Typography>
+      </BaseDialog>
 
       <BaseDialog
         open={uninstallOpen}
