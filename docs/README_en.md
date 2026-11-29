@@ -33,8 +33,20 @@ Click **Download Openn** above, or get `Openn_aarch64.dmg` from [GitHub Releases
 
 On your first launch, paste the subscription link from your proxy provider and follow the prompts to grant permission. Openn tests your connections and helps you pick one that responds quickly. After that, use the same button to connect or disconnect. You can close the window and leave Openn running in the background.
 
-> [!NOTE]
-> Openn isn’t notarized by Apple yet, so the first time you open it, macOS says it can’t verify the developer. Click **Done**, then go to **System Settings → Privacy & Security** and click **Open Anyway** next to Openn. After that, it opens normally.
+> [!IMPORTANT]
+> **Does macOS say “Openn is damaged and can’t be opened” or that it can’t verify the developer?** The download isn’t broken. Openn isn’t notarized by Apple yet, so macOS blocks it. System Settings may not let you allow it, so use one command instead:
+>
+> 1. Drag Openn to your Applications folder.
+> 2. Open **Terminal** (press `Command + Space`, type “Terminal” and press Return).
+> 3. Paste this command and press Return:
+>
+>    ```bash
+>    xattr -dr com.apple.quarantine /Applications/Openn.app
+>    ```
+>
+> 4. Open Openn again.
+>
+> If Terminal says `Operation not permitted` or `Permission denied`, add `sudo ` to the start of the command and run it again. Enter your Mac password when asked (nothing appears as you type), then press Return.
 
 ## Check your connection at a glance
 
