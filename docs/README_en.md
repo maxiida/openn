@@ -25,7 +25,7 @@
   <img src="./screenshots/home.png" alt="Openn home screen, connected, showing the current server with website, AI and latency status" width="720">
 </p>
 
-I still find a lot of the settings in Clash Verge hard to understand. Most days, I just want to open an app, click Connect, and get on with what I was doing. That’s why I built Openn.
+Power-user apps like Clash Verge can do a lot, but they’re bewildering the first time you open them. Many people never need all those advanced features. They just want to open an app, click Connect, and get on with what they were doing. That’s why I built Openn.
 
 ## Getting started
 
@@ -48,6 +48,18 @@ On your first launch, paste the subscription link from your proxy provider and f
 >
 > If Terminal says `Operation not permitted` or `Permission denied`, add `sudo ` to the start of the command and run it again. Enter your Mac password when asked (nothing appears as you type), then press Return.
 
+## Light, dark, and frosted glass
+
+Openn keeps the screen simple: a connection status, one button and your current server. Light mode is clean and crisp, and dark mode is easy on the eyes at night. Turn on frosted glass to let your desktop show faintly through the window. The theme follows your system by default, and you can change it under **Appearance** in Settings.
+
+| Light | Dark |
+| :---: | :---: |
+| <img src="./screenshots/theme-light.png" alt="Openn home screen in light mode" width="420"> | <img src="./screenshots/theme-dark.png" alt="Openn home screen in dark mode" width="420"> |
+
+<p align="center">
+  <img src="./screenshots/theme-glass.jpg" alt="Openn in dark mode with frosted glass, the desktop wallpaper showing through the window" width="720">
+</p>
+
 ## Check your connection at a glance
 
 Openn checks your connection in the background. Its menu bar and Dock icons show how it’s doing.
@@ -64,10 +76,17 @@ A connection can work for everyday browsing and still run into region restrictio
   <img src="./screenshots/ai-check.png" alt="Openn's AI connection check showing the exit region, network type and purity score" width="640">
 </p>
 
-Once you’ve found a good one, you can have Claude, ChatGPT, and Gemini always use it while everything else uses your main connection. Switching your main connection then won’t change the IP address your AI accounts see.
+## Routing that does one thing: a separate server for AI (Beta)
+
+For many people, routing comes down to one need: switch servers freely for everyday browsing, but keep the IP address their AI accounts see the same. So there are no rules to write. In Settings, turn on **Separate node for AI** and pick a server.
+
+- Claude, ChatGPT and Gemini, including their desktop apps and APIs, always use that server
+- Some of the sign-in, payment and bot-check pages they rely on use it too, including Google sign-in and Stripe
+- Everything else uses your main server, and switching it leaves the AI server unchanged
+- If the AI server stops responding, Openn prompts you to pick another. If it disappears from your subscription, AI traffic uses your main server for the time being
 
 <p align="center">
-  <img src="./screenshots/settings.png" alt="Openn settings with a dedicated connection for AI turned on" width="640">
+  <img src="./screenshots/settings.png" alt="Openn settings with a dedicated server for AI turned on" width="640">
 </p>
 
 ## Find out why a page won’t load
@@ -88,7 +107,7 @@ If things just feel slow, you can test your internet speed both with and without
 | Platforms | Macs with Apple silicon only | Windows, macOS, Linux |
 | First run | Paste a subscription link, a server is picked for you | Import a subscription and pick a server yourself |
 | Is this connection OK for AI? | Built in, with region and purity score | Not included |
-| Keep AI on one connection | One switch in Settings | Write the rules yourself |
+| Keep AI on one connection | One switch in Settings (Beta) | Write the rules yourself |
 | Troubleshooting | Built-in Network Check, from your Mac to the website | Not included |
 | Rule, script and config editing | Not included | Included |
 

@@ -25,7 +25,7 @@
   <img src="./docs/screenshots/home.png" alt="Openn 首页：已连接，显示当前节点和网站、AI、延迟等状态" width="720">
 </p>
 
-我到现在用 Clash Verge，还是有不少设置看不懂。其实我平时只是想打开软件，点一下连接，然后继续做自己的事。Openn 就是按这个想法做的代理软件。
+像 Clash Verge 这样的专业软件，功能很全，但新手第一次打开往往一脸懵。其实很多人根本用不上那么多复杂的专业功能，只是想打开软件，点一下连接，然后继续做自己的事。Openn 就是按这个想法做的代理软件。
 
 ## 开始使用
 
@@ -48,6 +48,18 @@
 >
 > 如果终端提示 `Operation not permitted` 或 `Permission denied`，在命令最前面加上 `sudo ` 再运行一次，按提示输入开机密码（输入时屏幕上不会显示字符），然后回车。
 
+## 浅色、深色，还有毛玻璃
+
+Openn 的界面很克制：一个连接状态、一个按钮、一个当前节点。浅色模式干净清爽，深色模式晚上看着不刺眼。再打开毛玻璃效果，窗口背后会隐约透出桌面。主题默认跟随系统，也可以在设置的「外观」里手动切换。
+
+| 浅色 | 深色 |
+| :---: | :---: |
+| <img src="./docs/screenshots/theme-light.png" alt="Openn 浅色模式首页" width="420"> | <img src="./docs/screenshots/theme-dark.png" alt="Openn 深色模式首页" width="420"> |
+
+<p align="center">
+  <img src="./docs/screenshots/theme-glass.jpg" alt="Openn 深色模式开启毛玻璃效果，窗口背后透出桌面壁纸" width="720">
+</p>
+
 ## 看一眼，就知道连得怎么样
 
 Openn 会在后台检查当前线路，菜单栏和 Dock 图标上的小点会随连接状态变化。
@@ -64,7 +76,14 @@ Openn 会在后台检查当前线路，菜单栏和 Dock 图标上的小点会�
   <img src="./docs/screenshots/ai-check.png" alt="Openn 的 AI 线路检测：显示节点出口地区、网络类型和纯净度评分" width="640">
 </p>
 
-选好合适的线路后，还可以在设置里让 Claude、ChatGPT 和 Gemini 固定走这条线路，其他网站照常走主节点。这样换主节点时，AI 账号的 IP 也不会跟着变。
+## 分流只做一件事：AI 单独用一个节点（Beta）
+
+很多人需要分流，其实只是为了一件事：平时换节点随便换，用 AI 的 IP 最好固定不变。所以 Openn 不用你写规则，在设置里打开「AI 单独用一个节点」，选一个节点就行。
+
+- Claude、ChatGPT 和 Gemini（包括桌面应用和 API）固定走这个节点
+- 它们用到的部分登录、付款和人机验证页面也走这个节点（包括 Google 账号登录和 Stripe）
+- 其他网站照常走主节点，换主节点时 AI 节点不变
+- AI 节点连不上时，Openn 会提醒你换一个；如果它从订阅里消失了，AI 会暂时走主节点
 
 <p align="center">
   <img src="./docs/screenshots/settings.png" alt="Openn 设置：开启「AI 单独用一个节点」并选择 AI 节点" width="640">
@@ -88,7 +107,7 @@ Openn 会在后台检查当前线路，菜单栏和 Dock 图标上的小点会�
 | 平台 | 仅 Apple 芯片的 Mac | Windows、macOS、Linux |
 | 首次使用 | 粘贴订阅链接，自动选节点 | 自己导入订阅、选节点 |
 | 判断线路能不能用 AI | 内置，显示地区和纯净度评分 | 没有 |
-| AI 固定走一条线路 | 设置里一个开关 | 自己写规则 |
+| AI 固定走一条线路 | 设置里一个开关（Beta） | 自己写规则 |
 | 排查网络问题 | 内置「网络检测」，从电脑查到网站 | 没有 |
 | 规则、脚本、配置文件编辑 | 没有 | 有 |
 
