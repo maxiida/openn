@@ -7,8 +7,7 @@
 <p align="center">Built on <a href="https://github.com/clash-verge-rev/clash-verge-rev">Clash Verge Rev</a> · For Macs with Apple silicon (macOS 11 or later)</p>
 
 <p align="center">
-  <a href="https://github.com/maxiida/openn/releases/latest/download/Openn_aarch64.dmg"><picture><source media="(prefers-color-scheme: dark)" srcset="./screenshots/buttons/button-download-en-dark.png"><img src="./screenshots/buttons/button-download-en-light.png" alt="Download Openn for Mac" height="52"></picture></a>&nbsp;&nbsp;
-  <a href="https://github.com/maxiida/openn/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="./screenshots/buttons/button-whats-new-en-dark.png"><img src="./screenshots/buttons/button-whats-new-en-light.png" alt="See what’s new in the latest release" height="52"></picture></a>
+  <a href="https://github.com/maxiida/openn/releases/latest/download/Openn_aarch64.dmg"><picture><source media="(prefers-color-scheme: dark)" srcset="./screenshots/buttons/button-download-en-dark.png"><img src="./screenshots/buttons/button-download-en-light.png" alt="Download Openn for Mac" height="40"></picture></a>
 </p>
 
 <p align="center">
@@ -49,9 +48,9 @@ On your first launch, paste the subscription link from your proxy provider and f
 
 Openn keeps the screen simple: a connection status, one button and your current server. Light mode is clean and crisp, and dark mode is easy on the eyes at night. Turn on frosted glass to let your desktop show faintly through the window. The theme follows your system by default, and you can change it under **Appearance** in Settings.
 
-| Light | Dark | Frosted glass |
-| :---: | :---: | :---: |
-| <img src="./screenshots/theme-light.png" alt="Openn home screen in light mode" width="280"> | <img src="./screenshots/theme-dark.png" alt="Openn home screen in dark mode" width="280"> | <img src="./screenshots/theme-glass.jpg" alt="Openn in dark mode with frosted glass, the desktop wallpaper showing through the window" width="280"> |
+<p align="center">
+  <img src="./screenshots/feature-appearance.webp" alt="Openn in light, dark and frosted glass" width="860">
+</p>
 
 ## Know how you’re connected without opening Openn
 

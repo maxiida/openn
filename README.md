@@ -7,8 +7,7 @@
 <p align="center">基于 <a href="https://github.com/clash-verge-rev/clash-verge-rev">Clash Verge Rev</a> 改造 · 适用于 Apple 芯片的 Mac（macOS 11 及以上）</p>
 
 <p align="center">
-  <a href="https://github.com/maxiida/openn/releases/latest/download/Openn_aarch64.dmg"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/screenshots/buttons/button-download-zh-dark.png"><img src="./docs/screenshots/buttons/button-download-zh-light.png" alt="下载 Openn Mac 版" height="52"></picture></a>&nbsp;&nbsp;
-  <a href="https://github.com/maxiida/openn/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/screenshots/buttons/button-whats-new-zh-dark.png"><img src="./docs/screenshots/buttons/button-whats-new-zh-light.png" alt="查看最新版本的更新内容" height="52"></picture></a>
+  <a href="https://github.com/maxiida/openn/releases/latest/download/Openn_aarch64.dmg"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/screenshots/buttons/button-download-zh-dark.png"><img src="./docs/screenshots/buttons/button-download-zh-light.png" alt="下载 Openn Mac 版" height="40"></picture></a>
 </p>
 
 <p align="center">
@@ -49,9 +48,9 @@
 
 Openn 的界面很克制：一个连接状态、一个按钮、一个当前节点。浅色模式干净清爽，深色模式晚上看着不刺眼。再打开毛玻璃效果，窗口背后会隐约透出桌面。主题默认跟随系统，也可以在设置的「外观」里手动切换。
 
-| 浅色 | 深色 | 毛玻璃 |
-| :---: | :---: | :---: |
-| <img src="./docs/screenshots/theme-light.png" alt="Openn 浅色模式首页" width="280"> | <img src="./docs/screenshots/theme-dark.png" alt="Openn 深色模式首页" width="280"> | <img src="./docs/screenshots/theme-glass.jpg" alt="Openn 深色模式开启毛玻璃效果，窗口背后透出桌面壁纸" width="280"> |
+<p align="center">
+  <img src="./docs/screenshots/feature-appearance.webp" alt="Openn 的三种外观：浅色、深色和毛玻璃" width="860">
+</p>
 
 ## 不用打开 Openn，也知道连得怎么样
 
