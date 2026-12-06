@@ -2,20 +2,9 @@
 
 Openn is based on [Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev) from its `2.5.5` development line at commit `ac2eb6d1`.
 
-## Repositories
-
-| Repository      | Purpose                                                                 |
-| --------------- | ----------------------------------------------------------------------- |
-| `openn`         | This app                                                                |
-| `openn-service` | Privileged service, forked from `clash-verge-rev/clash-verge-service-ipc` |
-
-The build compiles the service from a sibling checkout, so both must sit side by side:
-
-```
-Projects/
-├── Proxy-MVP/                # this repository
-└── clash-verge-service-ipc/  # openn-service, branch `openn`
-```
+The privileged service lives in `service/` and is based on
+[clash-verge-service-ipc](https://github.com/clash-verge-rev/clash-verge-service-ipc).
+The app builds it directly from this checkout.
 
 ## Development
 

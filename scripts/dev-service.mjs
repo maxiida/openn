@@ -11,11 +11,7 @@ const developmentServiceInstallerEnvironment =
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url))
 const repositoryRoot = resolve(scriptDirectory, '..')
-const serviceRepository = resolve(
-  repositoryRoot,
-  '..',
-  'clash-verge-service-ipc',
-)
+const serviceRepository = resolve(repositoryRoot, 'service')
 const serviceManifest = join(serviceRepository, 'Cargo.toml')
 const developmentReceipt = join(
   repositoryRoot,
