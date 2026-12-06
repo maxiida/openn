@@ -420,7 +420,7 @@ function serviceFileInfo(name) {
 
 /// Built from the Openn service fork: the service compiles in the app's bundle id and its own
 /// install paths, so the upstream release archives would install a service this app cannot own.
-const SERVICE_REPOSITORY = path.resolve(cwd, '..', 'clash-verge-service-ipc')
+const SERVICE_REPOSITORY = path.resolve(cwd, 'service')
 
 async function resolveServiceBundle() {
   const manifest = path.join(SERVICE_REPOSITORY, 'Cargo.toml')

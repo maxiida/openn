@@ -111,4 +111,4 @@ Openn 基于 [Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-re
 
 ## 从源码运行
 
-本地构建需要主仓库和后台组件的源码。安装依赖、运行和发版步骤见[开发文档](./docs/DEVELOPMENT.md)。
+本仓库已包含构建所需的后台组件源码。安装依赖、运行和发版步骤见[开发文档](./docs/DEVELOPMENT.md)。

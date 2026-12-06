@@ -111,4 +111,4 @@ Your subscription and settings are stored on your Mac. Connection checks, speed 
 
 ## Run from source
 
-The local build needs both the main repository and the background service. See the [development guide](./DEVELOPMENT.md) for setup, build, and release instructions.
+The background service source is included in this repository. See the [development guide](./DEVELOPMENT.md) for setup, build, and release instructions.
