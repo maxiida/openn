@@ -27,14 +27,6 @@ jobs:
         with:
           path: openn
 
-      # scripts/prebuild.mjs compiles the privileged service from the sibling service fork.
-      - name: Checkout Openn service
-        uses: actions/checkout@v7
-        with:
-          repository: ${{ github.repository_owner }}/openn-service
-          ref: openn
-          path: clash-verge-service-ipc
-
       - name: Check tag matches version
         if: env.IS_TAG == 'true'
         working-directory: openn
@@ -56,7 +48,7 @@ jobs:
         with:
           workspaces: |
             openn -> target
-            clash-verge-service-ipc -> target
+            openn/service -> target
 
       - name: Install Node
         uses: actions/setup-node@v7
