@@ -7,7 +7,7 @@
 <p align="center">基于 <a href="https://github.com/clash-verge-rev/clash-verge-rev">Clash Verge Rev</a> 改造 · 适用于 Apple 芯片的 Mac（macOS 11 及以上）</p>
 
 <p align="center">
-  <a href="https://github.com/maxiida/openn/releases/latest/download/Openn_aarch64.dmg"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/screenshots/buttons/button-download-zh-dark.png"><img src="./docs/screenshots/buttons/button-download-zh-light.png" alt="下载 Openn Mac 版" height="40"></picture></a>
+  <a href="https://github.com/maxiida/openn/releases/download/v0.1.3/Openn_0.1.3_aarch64.dmg"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/screenshots/buttons/button-download-zh-dark.png"><img src="./docs/screenshots/buttons/button-download-zh-light.png" alt="下载 Openn Mac 版" height="40"></picture></a>
 </p>
 
 <p align="center">
@@ -25,7 +25,7 @@
 
 ## 开始使用
 
-点上面的「下载 Mac 版」按钮，或者到 [GitHub Releases](https://github.com/maxiida/openn/releases/latest) 下载 `Openn_aarch64.dmg`。打开后把 Openn 拖进「应用程序」文件夹。
+点上面的「下载 Mac 版」按钮，或者到 [GitHub Releases](https://github.com/maxiida/openn/releases/latest) 下载 `Openn_0.1.3_aarch64.dmg`。打开后把 Openn 拖进「应用程序」文件夹。
 
 第一次打开 Openn，粘贴代理服务商给你的订阅链接，按提示完成一次授权。Openn 会测试线路，帮你选一个响应快的节点。之后，连接和断开都用首页的同一个按钮。关掉窗口，Openn 也会继续在后台运行。
 

@@ -6,12 +6,20 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 use tauri::image::Image;
 
-use super::{TRAY_ID, dock_icon};
+use objc2::MainThreadMarker;
+use objc2_app_kit::NSStatusItem;
 
-const GREEN: [f32; 3] = [52.0, 199.0, 89.0];
-const RED: [f32; 3] = [255.0, 59.0, 48.0];
-const WHITE: [f32; 3] = [255.0, 255.0, 255.0];
-const BLACK: [f32; 3] = [0.0, 0.0, 0.0];
+use super::status_dot::DotColor;
+use super::{TRAY_ID, dock_icon, status_dot};
+
+const GREEN: DotColor = DotColor {
+    on_dark: [52.0, 199.0, 89.0],
+    on_light: [23.0, 138.0, 54.0],
+};
+const RED: DotColor = DotColor {
+    on_dark: [255.0, 59.0, 48.0],
+    on_light: [224.0, 40.0, 28.0],
+};
 
 /// The menu bar scales the image to a fixed height, so every pixel of padding shrinks the logo.
 const PAD: u32 = 3;
@@ -31,8 +39,11 @@ const PULSE_STEPS: u32 = 16;
 #[derive(Clone, Copy)]
 struct Visual {
     logo_alpha: f32,
-    dot: [f32; 3],
+    /// The coloured dot, drawn over the logo by `status_dot`.
+    dot: DotColor,
     dot_alpha: f32,
+    /// The "connecting" dot, part of the template so it takes the logo's colour.
+    mono_alpha: f32,
     /// The clear ring around the dot. It holds open while the dot pulses, so the logo never shows through.
     cut_alpha: f32,
 }
@@ -42,12 +53,12 @@ impl Visual {
         let mix = |a: f32, b: f32| a + (b - a) * t;
         Self {
             logo_alpha: mix(self.logo_alpha, to.logo_alpha),
-            dot: [
-                mix(self.dot[0], to.dot[0]),
-                mix(self.dot[1], to.dot[1]),
-                mix(self.dot[2], to.dot[2]),
-            ],
+            dot: DotColor {
+                on_dark: std::array::from_fn(|i| mix(self.dot.on_dark[i], to.dot.on_dark[i])),
+                on_light: std::array::from_fn(|i| mix(self.dot.on_light[i], to.dot.on_light[i])),
+            },
             dot_alpha: mix(self.dot_alpha, to.dot_alpha),
+            mono_alpha: mix(self.mono_alpha, to.mono_alpha),
             cut_alpha: mix(self.cut_alpha, to.cut_alpha),
         }
     }
@@ -66,6 +77,7 @@ struct Mask {
 fn mask() -> &'static Mask {
     static MASK: OnceLock<Mask> = OnceLock::new();
     MASK.get_or_init(|| {
+        #[allow(clippy::expect_used, reason = "the logo is embedded at compile time")]
         let img = Image::from_bytes(include_bytes!("../../../icons/tray-logo.png")).expect("embedded tray logo");
         let (src_w, src_h, rgba) = (img.width(), img.height(), img.rgba());
         let src_alpha = |x: u32, y: u32| rgba[((y * src_w + x) * 4 + 3) as usize];
@@ -103,8 +115,8 @@ fn mask() -> &'static Mask {
     })
 }
 
-/// `ink` is the logo colour, which has to contrast with the menu bar behind it.
-fn render(v: Visual, ink: [f32; 3]) -> Image<'static> {
+/// A template image: AppKit colours it to suit the menu bar, so only its alpha matters.
+fn render(v: Visual) -> Image<'static> {
     let Mask {
         alpha,
         width,
@@ -121,18 +133,28 @@ fn render(v: Visual, ink: [f32; 3]) -> Image<'static> {
             let d = ((px - dot.0).powi(2) + (py - dot.1).powi(2)).sqrt();
             let cover = |r: f32| (r - d + 0.5).clamp(0.0, 1.0);
             let la = f32::from(alpha[i]) / 255.0 * v.logo_alpha * (1.0 - cover(radius + gap) * v.cut_alpha);
-            let da = cover(*radius) * v.dot_alpha;
-            let oa = la + da * (1.0 - la);
-            if oa <= 0.0 {
-                continue;
-            }
-            for c in 0..3 {
-                out[i * 4 + c] = ((ink[c] * la + v.dot[c] * da * (1.0 - la)) / oa).round() as u8;
-            }
-            out[i * 4 + 3] = (oa * 255.0).round() as u8;
+            let da = cover(*radius) * v.mono_alpha;
+            out[i * 4 + 3] = ((la + da * (1.0 - la)) * 255.0).round() as u8;
         }
     }
     Image::new_owned(out, *width, *height)
+}
+
+/// Dot centre and radius as fractions of the rendered image, for `status_dot`.
+fn dot_geometry() -> (f64, f64, f64) {
+    let Mask {
+        width,
+        height,
+        dot,
+        radius,
+        ..
+    } = mask();
+    let (width, height) = (f64::from(*width), f64::from(*height));
+    (
+        f64::from(dot.0) / width,
+        f64::from(dot.1) / height,
+        f64::from(*radius) / height,
+    )
 }
 
 pub fn global() -> &'static StatusIcon {
@@ -144,7 +166,6 @@ pub struct StatusIcon {
     generation: AtomicU64,
     connecting: AtomicBool,
     unhealthy: AtomicBool,
-    menu_bar_dark: AtomicBool,
     current: Mutex<Visual>,
 }
 
@@ -154,7 +175,6 @@ impl StatusIcon {
             generation: AtomicU64::new(0),
             connecting: AtomicBool::new(false),
             unhealthy: AtomicBool::new(false),
-            menu_bar_dark: AtomicBool::new(true),
             current: Mutex::new(Self::idle()),
         }
     }
@@ -164,6 +184,7 @@ impl StatusIcon {
             logo_alpha: IDLE_ALPHA,
             dot: GREEN,
             dot_alpha: 0.0,
+            mono_alpha: 0.0,
             cut_alpha: 0.0,
         }
     }
@@ -173,6 +194,7 @@ impl StatusIcon {
             logo_alpha: 1.0,
             dot: GREEN,
             dot_alpha: 1.0,
+            mono_alpha: 0.0,
             cut_alpha: 1.0,
         }
     }
@@ -182,6 +204,7 @@ impl StatusIcon {
             logo_alpha: 1.0,
             dot: RED,
             dot_alpha: 1.0,
+            mono_alpha: 0.0,
             cut_alpha: 1.0,
         }
     }
@@ -199,8 +222,9 @@ impl StatusIcon {
     fn connecting_visual(&self, alpha: f32) -> Visual {
         Visual {
             logo_alpha: 1.0,
-            dot: self.ink(),
-            dot_alpha: alpha,
+            dot: self.current.lock().dot,
+            dot_alpha: 0.0,
+            mono_alpha: alpha,
             cut_alpha: 1.0,
         }
     }
@@ -208,26 +232,13 @@ impl StatusIcon {
     pub fn initial_image(&self, connected: bool) -> Image<'static> {
         let v = self.settled_visual(connected);
         *self.current.lock() = v;
-        render(v, self.ink())
+        render(v)
     }
 
-    fn ink(&self) -> [f32; 3] {
-        if self.menu_bar_dark.load(Ordering::SeqCst) {
-            WHITE
-        } else {
-            BLACK
-        }
-    }
-
-    /// Redraws the icon in the colour that contrasts with the menu bar, which follows the wallpaper as well as dark mode.
-    pub fn set_menu_bar_dark(&'static self, dark: bool) {
-        if self.menu_bar_dark.swap(dark, Ordering::SeqCst) == dark {
-            return;
-        }
-        AsyncHandler::spawn(move || async move {
-            let v = *self.current.lock();
-            self.show(v);
-        });
+    /// Puts the dot of the current state over a newly built tray.
+    pub fn attach_dot(&self, status_item: &NSStatusItem, mtm: MainThreadMarker) {
+        let v = *self.current.lock();
+        status_dot::set(status_item, mtm, dot_geometry(), v.dot, v.dot_alpha);
     }
 
     pub fn set_connecting(&self, connecting: bool) {
@@ -275,12 +286,17 @@ impl StatusIcon {
 
     fn show(&self, v: Visual) {
         *self.current.lock() = v;
-        let icon = render(v, self.ink());
+        let icon = render(v);
         let app_handle = handle::Handle::app_handle();
         // A tray handle wraps a non-atomic `Rc`: cloning or dropping it off the main thread corrupts its count.
         let _ = app_handle.run_on_main_thread(move || {
             if let Some(tray) = app_handle.tray_by_id(TRAY_ID) {
-                let _ = tray.set_icon_with_as_template(Some(icon), false);
+                let _ = tray.set_icon_with_as_template(Some(icon), true);
+                let _ = tray.with_inner_tray_icon(move |inner| {
+                    if let (Some(status_item), Some(mtm)) = (inner.ns_status_item(), MainThreadMarker::new()) {
+                        status_dot::set(&status_item, mtm, dot_geometry(), v.dot, v.dot_alpha);
+                    }
+                });
             }
         });
     }

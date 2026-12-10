@@ -27,14 +27,14 @@ use tauri::{
 };
 
 #[cfg(target_os = "macos")]
-mod appearance;
-#[cfg(target_os = "macos")]
 pub(crate) mod dock_icon;
 #[cfg(target_os = "macos")]
 pub(crate) mod health;
 mod menu_def;
 #[cfg(target_os = "macos")]
 mod speed_task;
+#[cfg(target_os = "macos")]
+mod status_dot;
 #[cfg(target_os = "macos")]
 mod status_icon;
 use menu_def::{MenuIds, MenuTexts};
@@ -252,6 +252,8 @@ impl Tray {
         };
         let icon = Some(tauri::image::Image::from_bytes(&icon_bytes)?);
 
+        #[cfg(target_os = "macos")]
+        status_dot::hide();
         logging_error!(Type::Tray, tray.set_icon_with_as_template(icon, template));
 
         Ok(())
@@ -368,8 +370,9 @@ impl Tray {
         let mut builder = TrayIconBuilder::with_id(TRAY_ID).icon(icon).icon_as_template(false);
         #[cfg(target_os = "macos")]
         {
+            // The built-in logo is a template; its coloured status dot is drawn over it.
             let is_monochrome = is_custom_icon && verge.tray_icon.as_ref().is_none_or(|v| v == "monochrome");
-            builder = builder.icon_as_template(is_monochrome);
+            builder = builder.icon_as_template(!is_custom_icon || is_monochrome);
         }
 
         #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -384,7 +387,7 @@ impl Tray {
                 Type::Tray,
                 tray.with_inner_tray_icon(|inner| {
                     if let (Some(status_item), Some(mtm)) = (inner.ns_status_item(), objc2::MainThreadMarker::new()) {
-                        appearance::observe(&status_item, mtm);
+                        status_icon::global().attach_dot(&status_item, mtm);
                     }
                 })
             );

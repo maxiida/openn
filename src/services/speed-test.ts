@@ -11,7 +11,9 @@ const SPEED_TEST_BYTES = 4_000_000
 const DIRECT_TEST_BYTES = 25_000_000
 // A slow route stops here instead of spending its whole allowance.
 const TRANSFER_MS = 3_000
-const SPEED_TEST_URL = `https://speed.cloudflare.com/__down?bytes=${SPEED_TEST_BYTES}`
+// A CDN caps the speed of each connection (npmmirror at about 20 Mbps), so one connection
+// measures that cap instead of the line. The byte caps above are shared across the connections.
+const STREAMS = 4
 // An immutable package on a domestic CDN: split routing sends it direct, so it measures the
 // broadband line itself. Overseas servers would mostly measure the international link instead.
 const DIRECT_TEST_URL =
@@ -77,47 +79,64 @@ export const measureDownloadMbps = async (
     return { bytes, ms: until - from }
   }
 
-  try {
-    // The webview's fetch is held to CORS, which the domestic CDN does not answer.
-    const response = direct
-      ? await directFetch(DIRECT_TEST_URL, {
-          signal: controller.signal,
-          headers: { Range: `bytes=0-${maxBytes - 1}` },
-        })
-      : await fetch(SPEED_TEST_URL, {
-          cache: 'no-store',
-          signal: controller.signal,
-        })
-    if (!response.ok || !response.body) throw new Error('Speed test failed')
+  const partBytes = Math.ceil(maxBytes / STREAMS)
+  const stream = async (index: number) => {
+    let received = 0
+    try {
+      // The webview's fetch is held to CORS, which the domestic CDN does not answer.
+      const response = direct
+        ? await directFetch(DIRECT_TEST_URL, {
+            signal: controller.signal,
+            headers: {
+              Range: `bytes=${index * partBytes}-${(index + 1) * partBytes - 1}`,
+            },
+          })
+        : await fetch(
+            `https://speed.cloudflare.com/__down?bytes=${partBytes}`,
+            { cache: 'no-store', signal: controller.signal },
+          )
+      if (!response.ok || !response.body) throw new Error('Speed test failed')
 
-    const reader = response.body.getReader()
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      const now = performance.now()
-      total += value.length
-      if (!firstByteAt) {
-        firstByteAt = now
-        firstChunkBytes = value.length
-        clearTimeout(timer)
-        timer = setTimeout(stop, TRANSFER_MS)
+      const reader = response.body.getReader()
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        const now = performance.now()
+        received += value.length
+        total += value.length
+        if (!firstByteAt) {
+          firstByteAt = now
+          firstChunkBytes = value.length
+          clearTimeout(timer)
+          timer = setTimeout(stop, TRANSFER_MS)
+        }
+        lastByteAt = now
+        const { bytes, ms } = timed(now)
+        onProgress?.(
+          Math.min(
+            Math.max(total / maxBytes, (now - firstByteAt) / TRANSFER_MS),
+            1,
+          ),
+          toMbps(bytes, Math.max(ms, 1)),
+        )
+        if (total >= maxBytes) stop()
+        // A server that ignores Range would otherwise send the whole file.
+        if (received >= partBytes) break
       }
-      lastByteAt = now
-      const { bytes, ms } = timed(now)
-      onProgress?.(
-        Math.min(
-          Math.max(total / maxBytes, (now - firstByteAt) / TRANSFER_MS),
-          1,
-        ),
-        toMbps(bytes, Math.max(ms, 1)),
-      )
-      // A server that ignores Range would otherwise send the whole file.
-      if (total >= maxBytes) break
+    } catch (error) {
+      // The deadline abort still leaves whatever was measured before it; the two fetches report an
+      // abort differently, so the controller is what tells it apart from a real failure.
+      if (!controller.signal.aborted) throw error
     }
-  } catch (error) {
-    // The deadline abort still leaves whatever was measured before it; the two fetches report an
-    // abort differently, so the controller is what tells it apart from a real failure.
-    if (!controller.signal.aborted) throw error
+  }
+
+  try {
+    const results = await Promise.allSettled(
+      Array.from({ length: STREAMS }, (_, index) => stream(index)),
+    )
+    // One stream failing still leaves a speed from the others.
+    const failure = results.find((result) => result.status === 'rejected')
+    if (failure && !total) throw failure.reason
   } finally {
     clearTimeout(timer)
     signal?.removeEventListener('abort', stop)

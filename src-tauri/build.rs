@@ -29,6 +29,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("cargo:rustc-link-arg=/MANIFESTINPUT:{}", manifest_path.display());
     }
 
+    emit_build_commit();
+
     #[cfg(feature = "clippy")]
     {
         println!("cargo:warning=Skipping tauri_build during Clippy");
@@ -38,4 +40,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     tauri_build::build();
 
     Ok(())
+}
+
+fn git(args: &[&str]) -> Option<String> {
+    let output = std::process::Command::new("git").args(args).output().ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+        .filter(|out| !out.is_empty())
+}
+
+/// The About panel tells builds of one version apart by the commit they were built from.
+fn emit_build_commit() {
+    for path in ["HEAD", "packed-refs"] {
+        if let Some(path) = git(&["rev-parse", "--git-path", path]) {
+            println!("cargo:rerun-if-changed={path}");
+        }
+    }
+    if let Some(head_ref) = git(&["symbolic-ref", "-q", "HEAD"])
+        && let Some(path) = git(&["rev-parse", "--git-path", &head_ref])
+    {
+        println!("cargo:rerun-if-changed={path}");
+    }
+    let commit = git(&["rev-parse", "--short=7", "HEAD"]).unwrap_or_default();
+    let date = git(&["log", "-1", "--format=%cI"]).unwrap_or_default();
+    println!("cargo:rustc-env=OPENN_BUILD_COMMIT={commit}");
+    println!("cargo:rustc-env=OPENN_BUILD_DATE={date}");
 }

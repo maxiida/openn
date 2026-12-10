@@ -16,8 +16,9 @@ const LIGHT_BACKGROUND_HEX: &str = "#F5F5F5";
 const DEFAULT_WIDTH: f64 = 1016.0;
 const DEFAULT_HEIGHT: f64 = 736.0;
 
-const MINIMAL_WIDTH: f64 = 520.0;
-const MINIMAL_HEIGHT: f64 = 520.0;
+// The toolbar and node cards lose their layout below this.
+const MINIMAL_WIDTH: f64 = 860.0;
+const MINIMAL_HEIGHT: f64 = 620.0;
 
 #[cfg(target_os = "linux")]
 const DEFAULT_DECORATIONS: bool = false;
@@ -166,6 +167,8 @@ pub async fn build_new_window() -> Result<WebviewWindow, String> {
                 apply_glass(&window, true, latest.theme_mode.as_deref());
             }
             restore_default_size_if_needed(&window);
+            #[cfg(target_os = "macos")]
+            zoom_instead_of_fullscreen(&window);
             // A new page supersedes any reload marker left by the old window.
             #[cfg(target_os = "macos")]
             take_webview_needs_reload();
@@ -173,6 +176,28 @@ pub async fn build_new_window() -> Result<WebviewWindow, String> {
         }
         Err(e) => Err(e.to_string()),
     }
+}
+
+/// The transparent glass window does not fill a full-screen Space, so the green button zooms instead.
+#[cfg(target_os = "macos")]
+fn zoom_instead_of_fullscreen(window: &WebviewWindow) {
+    use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior};
+
+    let target = window.clone();
+    logging_error!(
+        Type::Window,
+        window.run_on_main_thread(move || {
+            let Ok(ns_window) = target.ns_window() else {
+                return;
+            };
+            // SAFETY: Tauri hands out the live NSWindow pointer, used here on the main thread.
+            let ns_window = unsafe { &*ns_window.cast::<NSWindow>() };
+            let behavior = ns_window.collectionBehavior();
+            ns_window.setCollectionBehavior(
+                (behavior - NSWindowCollectionBehavior::FullScreenPrimary) | NSWindowCollectionBehavior::FullScreenNone,
+            );
+        })
+    );
 }
 
 /// Defers recovery of a terminated hidden main webview until its next activation.

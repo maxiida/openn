@@ -20,7 +20,6 @@ import { MvpShortcutHint } from '@/components/mvp/mvp-shortcut-hint'
 import { testMainGroup, useMainProxyGroup } from '@/hooks/use-main-proxy-group'
 import { mvpCommandKey } from '@/hooks/use-mvp-shortcuts'
 import { useProfiles } from '@/hooks/use-profiles'
-import { useVerge } from '@/hooks/use-verge'
 import {
   type AiCheckResult,
   type AiVerdict,
@@ -140,8 +139,6 @@ type Props = {
 
 export const MvpAiNodePicker = ({ open, selected, onClose }: Props) => {
   const { t } = useTranslation()
-  const { verge } = useVerge()
-  const aiEnabled = verge?.enable_ai_check !== false
   const { profiles } = useProfiles()
   const { group, members, delays, timeout, isLoading, isError } =
     useMainProxyGroup()
@@ -352,7 +349,7 @@ export const MvpAiNodePicker = ({ open, selected, onClose }: Props) => {
           >
             {nodeName}
           </Typography>
-          {aiEnabled && aiCheck && (
+          {aiCheck && (
             <Box
               component="span"
               sx={{
@@ -436,38 +433,36 @@ export const MvpAiNodePicker = ({ open, selected, onClose }: Props) => {
         >
           {t('mvp.settings.aiNode.pickerTitle')}
           <Box sx={{ display: 'flex', alignItems: 'center', mr: -1 }}>
-            {aiEnabled && (
-              <Tooltip
-                title={
-                  aiProgress
-                    ? t('mvp.nodes.ai.checking')
-                    : t('mvp.nodes.ai.check')
-                }
-              >
-                <span>
-                  <IconButton
-                    aria-label={t('mvp.nodes.ai.check')}
-                    disabled={aiProgress !== null || members.length === 0}
-                    onClick={onAiCheck}
+            <Tooltip
+              title={
+                aiProgress
+                  ? t('mvp.nodes.ai.checking')
+                  : t('mvp.nodes.ai.check')
+              }
+            >
+              <span>
+                <IconButton
+                  aria-label={t('mvp.nodes.ai.check')}
+                  disabled={aiProgress !== null || members.length === 0}
+                  onClick={onAiCheck}
+                >
+                  <MvpProgressRing
+                    busy={aiProgress !== null}
+                    size={18}
+                    segments={
+                      aiProgress
+                        ? fractionSegments(
+                            aiProgress.done / aiProgress.total,
+                            RING_SEGMENTS,
+                          )
+                        : undefined
+                    }
                   >
-                    <MvpProgressRing
-                      busy={aiProgress !== null}
-                      size={18}
-                      segments={
-                        aiProgress
-                          ? fractionSegments(
-                              aiProgress.done / aiProgress.total,
-                              RING_SEGMENTS,
-                            )
-                          : undefined
-                      }
-                    >
-                      <BotIcon size={18} />
-                    </MvpProgressRing>
-                  </IconButton>
-                </span>
-              </Tooltip>
-            )}
+                    <BotIcon size={18} />
+                  </MvpProgressRing>
+                </IconButton>
+              </span>
+            </Tooltip>
             <Tooltip
               title={
                 <MvpShortcutHint

@@ -708,6 +708,7 @@ pub async fn stop_guard() -> bool {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used, reason = "tests assert by panicking")]
 mod tests {
     use super::{
         ProxyBackendRoute, ServiceProxyOperations, guard_generation_is_current, proxy_backend_route,

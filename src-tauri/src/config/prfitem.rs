@@ -560,6 +560,7 @@ fn fix_dirty_url(input: &str) -> Result<Url> {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic, reason = "tests assert by panicking")]
 mod direct_import_diagnostics {
     use super::*;
     use std::time::Instant;

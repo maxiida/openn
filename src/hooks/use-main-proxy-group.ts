@@ -25,7 +25,8 @@ const HIDDEN_BUILTIN_MEMBERS = new Set([
 ])
 
 // Providers list quota and expiry as dummy nodes; picking one would route through an arbitrary server.
-const PROVIDER_INFO_NODE = /^(剩余流量|距离下次重置|下次重置|套餐到期|过期时间|到期时间)/
+const PROVIDER_INFO_NODE =
+  /^(剩余流量|距离下次重置|下次重置|套餐到期|过期时间|到期时间)/
 
 export const useMainProxyGroup = () => {
   const { proxyView, isProxyViewPending, isProxyViewError } = useProxiesData()
@@ -74,6 +75,7 @@ export const testMainGroup = (
     .checkListDelay(members, groupName, timeout, MVP_TEST_CONCURRENCY, {
       minDuration: 0,
       maxConcurrency: MVP_TEST_CONCURRENCY,
+      samples: 3,
     })
     .finally(() => runningTests.delete(groupName))
   runningTests.set(groupName, run)

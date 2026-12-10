@@ -1,3 +1,45 @@
+## v0.1.3
+
+<details>
+<summary><strong> 🐞 修复问题 </strong></summary>
+
+- 修复 Openn 在后台持续占用大量 CPU，导致电脑发热、耗电、其他应用变卡的问题
+- 修复测速时宽带被单个连接限速，显示得比节点还慢的问题
+- 修复关闭「AI 可用性检测」后，AI 分流的节点选择器看不到「适合 AI」标签的问题
+- 修复窗口缩得太小时布局错乱的问题
+
+**🍎 macOS**
+
+- macOS：菜单栏图标随深浅色背景实时变色，开机时不再闪烁
+- macOS：点击窗口绿色按钮改为放大窗口，不再进入全屏
+
+</details>
+
+<details>
+<summary><strong> ✨ 新增功能 </strong></summary>
+
+- 分流提示条显示 AI 节点的实时延迟
+- 设置页点击版本号可打开 GitHub 主页
+- 下载的安装包文件名带上版本号
+
+**🍎 macOS**
+
+- macOS：新增「关于 Openn」窗口，显示版本和构建时间，可打开 GitHub 和「获取支持」
+
+</details>
+
+<details>
+<summary><strong> 🚀 优化改进 </strong></summary>
+
+- 优化节点延迟：每个节点测 3 次取中间值，数字更稳定
+- 优化首页「网站」和「AI」面板的展开动画，切换更顺滑
+
+**🍎 macOS**
+
+- macOS：浅色菜单栏上的连接状态点颜色更深、更醒目
+
+</details>
+
 ## v0.1.2
 
 <details>

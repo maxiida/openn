@@ -90,6 +90,11 @@ pub fn open_feedback_issue() -> CmdResult<()> {
 }
 
 #[tauri::command]
+pub fn open_repo_page() -> CmdResult<()> {
+    open::that("https://github.com/maxiida/openn").stringify_err()
+}
+
+#[tauri::command]
 pub fn get_app_dir() -> CmdResult<String> {
     let app_home_dir = dirs::app_home_dir().stringify_err()?.to_string_lossy().into();
     Ok(app_home_dir)

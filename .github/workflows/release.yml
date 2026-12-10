@@ -87,6 +87,18 @@ jobs:
           # No version in the names, so the README's releases/latest/download link keeps working.
           releaseAssetNamePattern: '[name]_[arch][ext]'
 
+      # A second copy named with the version, so a downloaded file says which release it is.
+      - name: Attach versioned dmg
+        if: env.IS_TAG == 'true'
+        working-directory: openn
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          gh release upload "$GITHUB_REF_NAME" \
+            "target/$TARGET/release/bundle/dmg/Openn_${version}_aarch64.dmg" \
+            --repo "$GITHUB_REPOSITORY" --clobber
+
       - name: Upload bundle
         if: env.IS_TAG != 'true'
         uses: actions/upload-artifact@v7
