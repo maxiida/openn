@@ -45,6 +45,7 @@ import {
   getUpdateStatus,
   installAppUpdate,
   openFeedbackIssue,
+  openRepoPage,
   uninstallService,
 } from '@/services/cmds'
 import delayManager from '@/services/delay'
@@ -387,8 +388,24 @@ const MvpSettingsPage = () => {
           </Button>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
             <Typography
+              component="button"
+              type="button"
               color="textDisabled"
-              sx={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }}
+              onClick={() => {
+                openRepoPage().catch((error) =>
+                  console.error('[Proxy MVP] Failed to open GitHub:', error),
+                )
+              }}
+              sx={{
+                p: 0,
+                border: 0,
+                background: 'none',
+                font: 'inherit',
+                fontSize: 12,
+                fontVariantNumeric: 'tabular-nums',
+                cursor: 'pointer',
+                '&:hover': { color: 'text.secondary' },
+              }}
             >
               {version ? `Openn ${version}` : ''}
             </Typography>

@@ -288,6 +288,7 @@ class DelayManager {
     group: string,
     timeout: number,
     minDuration = 500,
+    samples = 1,
   ): Promise<DelayUpdate> {
     const name = member.ref.name
     const providerName =
@@ -308,14 +309,26 @@ class DelayManager {
       const url = this.getUrl(group)
       debugLog(`[DelayManager] 调用API测试延迟，代理: ${name}, URL: ${url}`)
 
-      const timeoutPromise = new Promise<ProxyDelay>((resolve) => {
-        setTimeout(() => resolve({ delay: 0 }), timeout)
-      })
+      const probe = () =>
+        Promise.race([
+          this.unifiedDelayCheck(apiName, url, timeout, providerName),
+          new Promise<ProxyDelay>((resolve) => {
+            setTimeout(() => resolve({ delay: 0 }), timeout)
+          }),
+        ])
 
-      const result = await Promise.race([
-        this.unifiedDelayCheck(apiName, url, timeout, providerName),
-        timeoutPromise,
-      ])
+      let result = await probe()
+      // One probe swings with every network hiccup, so a node that answers is probed again and
+      // shown at its median. A node that fails the first probe is reported without the wait.
+      if (samples > 1 && classifyDelay(result.delay, timeout) === 'measured') {
+        const measured = [result.delay]
+        for (let i = 1; i < samples; i++) {
+          const { delay } = await probe()
+          if (classifyDelay(delay, timeout) === 'measured') measured.push(delay)
+        }
+        measured.sort((a, b) => a - b)
+        result = { delay: measured[Math.floor(measured.length / 2)] }
+      }
 
       const elapsedTime = Date.now() - startTime
       if (elapsedTime < minDuration) {
@@ -344,7 +357,11 @@ class DelayManager {
     group: string,
     timeout: number,
     concurrency = 36,
-    options: { minDuration?: number; maxConcurrency?: number } = {},
+    options: {
+      minDuration?: number
+      maxConcurrency?: number
+      samples?: number
+    } = {},
   ) {
     debugLog(
       `[DelayManager] 批量测试延迟开始，组: ${group}, 数量: ${proxies.length}, 并发数: ${concurrency}`,
@@ -374,7 +391,13 @@ class DelayManager {
         }
 
         // Do not reorder a list around the pointer while batch results are arriving.
-        await this.measureDelay(currMember, group, timeout, options.minDuration)
+        await this.measureDelay(
+          currMember,
+          group,
+          timeout,
+          options.minDuration,
+          options.samples,
+        )
       } catch (error) {
         console.error(
           `[DelayManager] 批量测试单个代理出错，代理: ${currName}`,

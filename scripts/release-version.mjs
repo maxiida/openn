@@ -218,6 +218,28 @@ async function updateTauriConfigVersion(newVersion) {
   }
 }
 
+/** Points the READMEs' download links at this version's dmg, so the file people get names its version. */
+async function updateReadmeDownloadLinks(newVersion) {
+  const version = newVersion.startsWith('v') ? newVersion.slice(1) : newVersion
+  // Pre-release and build tags are not what the README offers.
+  if (/[-+]/.test(version)) return
+  for (const file of ['README.md', path.join('docs', 'README_en.md')]) {
+    const readmePath = path.join(process.cwd(), file)
+    const data = await fs.readFile(readmePath, 'utf8')
+    const updatedData = data
+      .replace(
+        /https:\/\/github\.com\/maxiida\/openn\/releases\/(?:latest\/download|download\/v[^/]+)\/Openn_(?:[^_/]+_)?aarch64\.dmg/g,
+        `https://github.com/maxiida/openn/releases/download/v${version}/Openn_${version}_aarch64.dmg`,
+      )
+      .replace(
+        /`Openn_(?:[^_`]+_)?aarch64\.dmg`/g,
+        `\`Openn_${version}_aarch64.dmg\``,
+      )
+    await fs.writeFile(readmePath, updatedData, 'utf8')
+    console.log(`[INFO]: ${file} download links updated to: ${version}`)
+  }
+}
+
 async function getCurrentVersion() {
   const _dirname = process.cwd()
   const packageJsonPath = path.join(_dirname, 'package.json')
@@ -275,6 +297,7 @@ async function main(versionArg) {
     await updateCargoVersion(newVersion)
     await updateCargoLockVersion(newVersion)
     await updateTauriConfigVersion(newVersion)
+    await updateReadmeDownloadLinks(newVersion)
     console.log('[SUCCESS]: All version updates completed successfully!')
   } catch (error) {
     console.error('[ERROR]: Failed to update versions:', error)

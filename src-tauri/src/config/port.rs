@@ -328,6 +328,7 @@ mod listener_key_tests {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used, reason = "tests assert by panicking")]
 mod tests {
     use super::configured_listener_ports;
     use crate::config::{IClashTemp, IVerge};

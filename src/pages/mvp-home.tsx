@@ -4,7 +4,7 @@ import {
   Badge,
   Box,
   Button,
-  Collapse,
+  Fade,
   IconButton,
   Stack,
   Tooltip,
@@ -97,6 +97,16 @@ const HomeLoading = () => (
 let checkedNode: string | undefined
 
 const DELAY_REFRESH_MS = 30_000
+// Only probed while the routing tooltip is open, so it can refresh often.
+const AI_DELAY_REFRESH_MS = 3_000
+const PANEL_TIMEOUT = { enter: 220, exit: 140 }
+const panelEnterSx = {
+  '@keyframes mvpPanelIn': {
+    from: { transform: 'translateY(-8px)' },
+    to: { transform: 'none' },
+  },
+  animation: `mvpPanelIn ${PANEL_TIMEOUT.enter}ms cubic-bezier(0.2, 0, 0, 1)`,
+}
 const SITE_REFRESH_MS = 60_000
 const DELAY_RETRY_MS = 3_000
 // One probe swings with every network hiccup; the median of the last few is what browsing feels like.
@@ -310,6 +320,44 @@ const MvpHomePage = () => {
     delayRound,
     healthEpoch,
   ])
+
+  const [routingTipOpen, setRoutingTipOpen] = useState(false)
+  const [aiDelay, setAiDelay] = useState<{
+    node: string
+    delay: number
+  } | null>(null)
+  const aiMemberRef = useRef(aiNode.member)
+  aiMemberRef.current = aiNode.member
+  const aiMemberName = aiNode.member?.ref.name
+  useEffect(() => {
+    if (!routingTipOpen || !aiMemberName || !groupName) return
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const probe = async () => {
+      const member = aiMemberRef.current
+      if (!member) return
+      const { delay } = await delayManager.checkDelay(
+        member,
+        groupName,
+        timeout,
+        0,
+      )
+      if (cancelled) return
+      setAiDelay({ node: aiMemberName, delay })
+      timer = setTimeout(() => void probe(), AI_DELAY_REFRESH_MS)
+    }
+    void probe()
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [routingTipOpen, aiMemberName, groupName, timeout])
+  // Until this opening's first probe lands, the node list's last result stands in.
+  const aiDelayShown = aiNode.member
+    ? aiDelay && aiDelay.node === aiMemberName
+      ? aiDelay.delay
+      : delays.of(aiNode.member)
+    : null
 
   const availableProfiles = useMemo(
     () =>
@@ -944,6 +992,8 @@ const MvpHomePage = () => {
                   )}
                   {aiNode.enabled && (
                     <Tooltip
+                      onOpen={() => setRoutingTipOpen(true)}
+                      onClose={() => setRoutingTipOpen(false)}
                       slotProps={{
                         transition: { timeout: 120 },
                         tooltip: { sx: { maxWidth: 'none' } },
@@ -963,6 +1013,21 @@ const MvpHomePage = () => {
                                   name: aiNode.name ?? '',
                                 })}
                           </Box>
+                          {routingState === 'ok' &&
+                            aiDelayShown !== null &&
+                            classifyDelay(aiDelayShown, timeout) !==
+                              'untested' && (
+                              <Box
+                                component="span"
+                                sx={{
+                                  whiteSpace: 'nowrap',
+                                  fontVariantNumeric: 'tabular-nums',
+                                  color: mvpDelayColor(aiDelayShown, timeout),
+                                }}
+                              >
+                                {formatMvpDelay(aiDelayShown, timeout)}
+                              </Box>
+                            )}
                           <Box
                             component="button"
                             type="button"
@@ -1100,89 +1165,103 @@ const MvpHomePage = () => {
             </Tooltip>
           </Box>
           {indicator && current && !unhealthy && (
-            <>
-              <Collapse in={openPanel === 'sites'} id="mvp-site-list">
-                <Box
-                  sx={{
-                    mt: 2,
-                    px: 1.75,
-                    py: 0.75,
-                    borderRadius: 2.5,
-                    bgcolor: 'background.paper',
-                    border: 1,
-                    borderColor: 'divider',
-                  }}
-                >
-                  {MVP_SITES.map((site) => {
-                    const status = siteResults?.[site.id]
-                    const statusLabel = t(
-                      `mvp.home.sites.status.${status ?? 'checking'}`,
-                    )
-                    return (
-                      <Box
-                        key={site.id}
-                        sx={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 1.25,
-                          py: 0.875,
-                          fontSize: 14,
-                        }}
-                      >
-                        <Box sx={{ flex: 1, minWidth: 0 }}>
-                          {site.name ?? t('mvp.home.sites.baidu')}
-                        </Box>
-                        <Tooltip title={statusLabel}>
-                          <Box
-                            component="span"
-                            role="img"
-                            aria-label={statusLabel}
-                            sx={{
-                              display: 'flex',
-                              flexShrink: 0,
-                              cursor: 'help',
-                              color: !status
-                                ? 'text.disabled'
-                                : status === 'down' || status === 'blocked'
-                                  ? 'error.main'
-                                  : 'success.main',
-                            }}
-                          >
-                            {!status ? (
-                              <MinusIcon size={18} aria-hidden />
-                            ) : status === 'down' || status === 'blocked' ? (
-                              <XIcon size={18} aria-hidden />
-                            ) : (
-                              <CheckIcon size={18} aria-hidden />
-                            )}
+            // Both panels share one grid cell, so switching cross-fades in place. They slide and fade
+            // instead of animating height, which relaid the whole glass window every frame.
+            <Box sx={{ display: 'grid', '& > *': { gridArea: '1 / 1' } }}>
+              <Fade
+                in={openPanel === 'sites'}
+                timeout={PANEL_TIMEOUT}
+                unmountOnExit
+              >
+                <Box id="mvp-site-list" sx={panelEnterSx}>
+                  <Box
+                    sx={{
+                      mt: 2,
+                      px: 1.75,
+                      py: 0.75,
+                      borderRadius: 2.5,
+                      bgcolor: 'background.paper',
+                      border: 1,
+                      borderColor: 'divider',
+                    }}
+                  >
+                    {MVP_SITES.map((site) => {
+                      const status = siteResults?.[site.id]
+                      const statusLabel = t(
+                        `mvp.home.sites.status.${status ?? 'checking'}`,
+                      )
+                      return (
+                        <Box
+                          key={site.id}
+                          sx={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 1.25,
+                            py: 0.875,
+                            fontSize: 14,
+                          }}
+                        >
+                          <Box sx={{ flex: 1, minWidth: 0 }}>
+                            {site.name ?? t('mvp.home.sites.baidu')}
                           </Box>
-                        </Tooltip>
-                      </Box>
-                    )
-                  })}
-                  {foreignSitesDown && (
-                    <MvpBanner severity="info" sx={{ my: 0.75 }}>
-                      {t('mvp.home.sites.foreignDownHint')}
-                    </MvpBanner>
-                  )}
+                          <Tooltip title={statusLabel}>
+                            <Box
+                              component="span"
+                              role="img"
+                              aria-label={statusLabel}
+                              sx={{
+                                display: 'flex',
+                                flexShrink: 0,
+                                cursor: 'help',
+                                color: !status
+                                  ? 'text.disabled'
+                                  : status === 'down' || status === 'blocked'
+                                    ? 'error.main'
+                                    : 'success.main',
+                              }}
+                            >
+                              {!status ? (
+                                <MinusIcon size={18} aria-hidden />
+                              ) : status === 'down' || status === 'blocked' ? (
+                                <XIcon size={18} aria-hidden />
+                              ) : (
+                                <CheckIcon size={18} aria-hidden />
+                              )}
+                            </Box>
+                          </Tooltip>
+                        </Box>
+                      )
+                    })}
+                    {foreignSitesDown && (
+                      <MvpBanner severity="info" sx={{ my: 0.75 }}>
+                        {t('mvp.home.sites.foreignDownHint')}
+                      </MvpBanner>
+                    )}
+                  </Box>
                 </Box>
-              </Collapse>
-              <Collapse in={aiEnabled && openPanel === 'ai'} id="mvp-ai-panel">
-                <Box
-                  sx={{
-                    mt: 2,
-                    px: 1.75,
-                    py: 1.5,
-                    borderRadius: 2.5,
-                    bgcolor: 'background.paper',
-                    border: 1,
-                    borderColor: 'divider',
-                  }}
-                >
-                  <MvpAiPanel result={aiResult} onChangeNode={openNodes} />
+              </Fade>
+              <Fade
+                in={aiEnabled && openPanel === 'ai'}
+                timeout={PANEL_TIMEOUT}
+                unmountOnExit
+              >
+                <Box id="mvp-ai-panel" sx={panelEnterSx}>
+                  <Box
+                    sx={{
+                      mt: 2,
+                      px: 1.75,
+                      py: 1.5,
+                      borderRadius: 2.5,
+                      bgcolor: 'background.paper',
+                      border: 1,
+                      borderColor: 'divider',
+                    }}
+                  >
+                    <MvpAiPanel result={aiResult} onChangeNode={openNodes} />
+                  </Box>
                 </Box>
-              </Collapse>
-            </>
+              </Fade>
+            </Box>
           )}
         </Box>
       </Stack>

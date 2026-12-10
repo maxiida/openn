@@ -7,7 +7,7 @@
 <p align="center">Built on <a href="https://github.com/clash-verge-rev/clash-verge-rev">Clash Verge Rev</a> · For Macs with Apple silicon (macOS 11 or later)</p>
 
 <p align="center">
-  <a href="https://github.com/maxiida/openn/releases/latest/download/Openn_aarch64.dmg"><picture><source media="(prefers-color-scheme: dark)" srcset="./screenshots/buttons/button-download-en-dark.png"><img src="./screenshots/buttons/button-download-en-light.png" alt="Download Openn for Mac" height="40"></picture></a>
+  <a href="https://github.com/maxiida/openn/releases/download/v0.1.3/Openn_0.1.3_aarch64.dmg"><picture><source media="(prefers-color-scheme: dark)" srcset="./screenshots/buttons/button-download-en-dark.png"><img src="./screenshots/buttons/button-download-en-light.png" alt="Download Openn for Mac" height="40"></picture></a>
 </p>
 
 <p align="center">
@@ -25,7 +25,7 @@ Power-user apps like Clash Verge can do a lot, but they’re bewildering the fir
 
 ## Getting started
 
-Click **Download for Mac** above, or get `Openn_aarch64.dmg` from [GitHub Releases](https://github.com/maxiida/openn/releases/latest). Open it and drag Openn to your Applications folder.
+Click **Download for Mac** above, or get `Openn_0.1.3_aarch64.dmg` from [GitHub Releases](https://github.com/maxiida/openn/releases/latest). Open it and drag Openn to your Applications folder.
 
 On your first launch, paste the subscription link from your proxy provider and follow the prompts to grant permission. Openn tests your connections and helps you pick one that responds quickly. After that, use the same button to connect or disconnect. You can close the window and leave Openn running in the background.
 

@@ -133,6 +133,7 @@ mod app_init {
             cmd::get_update_status,
             cmd::install_app_update,
             cmd::open_feedback_issue,
+            cmd::open_repo_page,
             cmd::restart_core,
             cmd::upgrade_clash_core,
             cmd::get_runtime_state,

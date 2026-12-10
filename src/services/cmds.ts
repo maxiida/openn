@@ -219,6 +219,10 @@ export async function openFeedbackIssue() {
   return invoke<void>('open_feedback_issue')
 }
 
+export async function openRepoPage() {
+  return invoke<void>('open_repo_page')
+}
+
 export type RunningMode = 'Service' | 'Sidecar' | 'NotRunning'
 
 type ServiceHealth =
