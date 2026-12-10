@@ -125,7 +125,8 @@
   "packageManager": "pnpm@12.5.1",
   "knip": {
     "entry": [
-      "src/polyfills/*.js!"
+      "src/polyfills/*.js!",
+      "src/about.ts!"
     ],
     "project": [
       "src/**/*.{js,jsx,ts,tsx,sass,scss}!",
