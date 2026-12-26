@@ -8,6 +8,7 @@ import {
   parseBoolOrPresence,
   parseQueryString,
   parseRequiredPort,
+  safeDecodeURIComponent,
   splitOnce,
   stripUriScheme,
 } from './helpers'
@@ -30,7 +31,13 @@ export function URI_SS(line: string): IProxyShadowsocksConfig {
     throw new Error("Invalid ss uri: missing '@'")
   }
 
-  const userInfoStr = decodeBase64OrOriginal(main.slice(0, atIdx))
+  // SS 2022 links carry `method:password` percent-encoded instead of in base64.
+  const userInfoRaw = main.slice(0, atIdx)
+  const userInfoStr = decodeBase64OrOriginal(
+    mainRaw.includes('@')
+      ? (safeDecodeURIComponent(userInfoRaw) ?? userInfoRaw)
+      : userInfoRaw,
+  )
   const serverAndPortWithPath = main.slice(atIdx + 1)
   const serverAndPort = serverAndPortWithPath.split('/')[0]
 

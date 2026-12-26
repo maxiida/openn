@@ -33,6 +33,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "privacy:check": "node scripts/check-private-info.mjs",
     "knip:check": "knip",
     "knip:report": "knip --no-exit-code",
     "perf:build": "node scripts/perf/build.mjs",

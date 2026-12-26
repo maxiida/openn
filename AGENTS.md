@@ -49,6 +49,13 @@ These rules apply to every change, whether human- or agent-authored.
 10. **Changelog.** Entries follow the rules in
     [`docs/Changelog-template.md`](docs/Changelog-template.md): one line per
     user-visible change, no internals.
+11. **No personal information leaves the machine.** The git hooks check every commit and
+    push; never bypass them (`--no-verify`) or edit the term list to get past them. Git
+    hooks do not see text sent to GitHub any other way, so run
+    `pnpm privacy:check text <file>` on release notes, issue, and PR text first, and look at
+    every screenshot: the check cannot read text inside images. Commit and push only from a
+    checkout where `pnpm i` has installed the hooks. Never name a private term in the
+    repository itself.
 
 ## Pull Request Shape
 

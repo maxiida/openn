@@ -19,6 +19,7 @@ use std::{
 /// Merges one selection pair into fresh backend state to avoid stale-list overwrites.
 #[tauri::command]
 pub async fn record_selected_node(group_name: String, node: String) -> CmdResult<()> {
+    logging!(info, Type::Cmd, "node selected: {node} in {group_name}");
     crate::config::profiles::record_selected_node(&group_name, &node)
         .await
         .stringify_err()

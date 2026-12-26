@@ -35,7 +35,8 @@ To release:
 
 The tag builds the macOS (Apple Silicon) app in GitHub Actions and attaches it, with signed
 updater artifacts, to a draft release: the dmg twice, once named with the version and once
-without for older links. Review the draft and publish it, then `git push origin dev main`.
+without for older links. Write the release notes, run `pnpm privacy:check text <file>` on them,
+and publish the draft, then `git push origin dev main`.
 Pushing the branches last keeps the README's download link from pointing at a draft.
 
 Upstream fixes are brought in by cherry-picking from the `upstream` remote.

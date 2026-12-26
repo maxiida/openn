@@ -18,6 +18,18 @@ export const fractionSegments = (value: number, count: number) => {
   )
 }
 
+/** A check over many units; ending without a single result counts as failed. */
+export interface MvpCheckProgress {
+  done: number
+  total: number
+  found: number
+}
+
+export const checkSegments = ({ done, total, found }: MvpCheckProgress) =>
+  done === total && found === 0
+    ? Array.from({ length: RING_SEGMENTS }, (): MvpSegment => 'error')
+    : fractionSegments(done / total, RING_SEGMENTS)
+
 /** `done` finished steps, then the one running now, or the one that failed. */
 export const stepSegments = (done: number, total: number, failed = false) =>
   Array.from(

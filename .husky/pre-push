@@ -1,5 +1,8 @@
 #!/bin/bash
 
+# First, because it reads the pushed refs from stdin.
+node scripts/check-private-info.mjs push "$2" || exit 1
+
 if ! command -v "cargo-make" >/dev/null 2>&1; then
   echo "❌ cargo-make is required for pre-push checks."
   cargo install --force cargo-make

@@ -45,11 +45,7 @@ import { fetchProfilesIntoCache, useProfiles } from '@/hooks/use-profiles'
 import { useProxySelection } from '@/hooks/use-proxy-selection'
 import { useVerge } from '@/hooks/use-verge'
 import { useAppRefreshers } from '@/providers/app-data-context'
-import {
-  type AiCheckResult,
-  type AiVerdict,
-  checkAiNodes,
-} from '@/services/ai-check'
+import { type AiTag, aiTagOf, checkAiNodes } from '@/services/ai-check'
 import {
   deleteProfile,
   recheckConnectionHealth,
@@ -59,8 +55,8 @@ import {
   activateMvpProfile,
   ensureMvpMode,
   formatProfileUpdated,
-  importAndActivateMvpProfile,
-  importAndActivateMvpQrPayload,
+  importAndActivateMvpLink,
+  isMvpImportLink,
 } from '@/services/mvp'
 import { disconnectMvp } from '@/services/mvp-connection'
 import { showNotice } from '@/services/notice-service'
@@ -68,11 +64,10 @@ import type { InteractableProxyMember } from '@/types/proxy-view'
 import { classifyDelay } from '@/utils/delay'
 import { formatMvpDelay, mvpDelayColor } from '@/utils/main-proxy-group'
 import {
-  fractionSegments,
+  checkSegments,
+  type MvpCheckProgress,
   type MvpSegment,
-  RING_SEGMENTS,
 } from '@/utils/mvp-progress'
-import { isValidUrl } from '@/utils/network'
 
 const ROW_HEIGHT = 64
 const ROLL_MS = 440
@@ -139,8 +134,6 @@ const AI_CHECKS_KEY = 'mvp-ai-checks'
 // An exit IP rarely changes within a day; older tags fade to ask for a new check.
 const AI_CHECK_FRESH_MS = 24 * 60 * 60 * 1000
 
-type AiTag = Exclude<AiVerdict, 'unknown'> | 'available'
-
 type AiChecks = Record<string, Record<string, { tag: AiTag; at: number }>>
 
 const readAiChecks = (): AiChecks => {
@@ -152,23 +145,17 @@ const readAiChecks = (): AiChecks => {
   }
 }
 
-// IPPure turns some exits away; a supported region still reaches the AI services.
-const aiTagOf = (result: AiCheckResult): AiTag | null =>
-  result.verdict !== 'unknown'
-    ? result.verdict
-    : result.region
-      ? 'available'
-      : null
-
-const AI_TAG_PALETTE = {
+const AI_TAG_PALETTE: Partial<
+  Record<AiTag, 'success' | 'warning' | 'error' | 'primary'>
+> = {
   good: 'success',
   limited: 'warning',
   risky: 'error',
   available: 'primary',
-} as const
+}
 
 const aiTagSx = (tag: AiTag) => {
-  const key = tag === 'unsupported' ? null : AI_TAG_PALETTE[tag]
+  const key = AI_TAG_PALETTE[tag]
   return key
     ? {
         color: `${key}.main`,
@@ -263,10 +250,7 @@ const MvpNodesPage = () => {
   }
 
   const [aiChecks, setAiChecks] = useState(readAiChecks)
-  const [aiProgress, setAiProgress] = useState<{
-    done: number
-    total: number
-  } | null>(null)
+  const [aiProgress, setAiProgress] = useState<MvpCheckProgress | null>(null)
   const aiScope = profiles?.current ?? ''
   useEffect(() => {
     try {
@@ -361,8 +345,7 @@ const MvpNodesPage = () => {
   }, [delays, group, isLoading, members, onTestAll, testing, timeout])
 
   const onImport = useLockFn(async () => {
-    const normalizedUrl = url.trim()
-    if (!isValidUrl(normalizedUrl)) {
+    if (!isMvpImportLink(url)) {
       showNotice.error(t('mvp.common.invalidLink'))
       return
     }
@@ -370,7 +353,7 @@ const MvpNodesPage = () => {
     setImporting(true)
     importSteps.reset()
     try {
-      await importAndActivateMvpProfile(normalizedUrl, importSteps.report)
+      await importAndActivateMvpLink(url, importSteps.report)
       await fetchProfilesIntoCache()
       await refreshAll()
       importSteps.advance()
@@ -390,7 +373,7 @@ const MvpNodesPage = () => {
     setImporting(true)
     importSteps.reset()
     try {
-      await importAndActivateMvpQrPayload(payload, importSteps.report)
+      await importAndActivateMvpLink(payload, importSteps.report)
       await fetchProfilesIntoCache()
       await refreshAll()
       importSteps.advance()
@@ -530,24 +513,44 @@ const MvpNodesPage = () => {
     [members],
   )
   const onAiCheck = useLockFn(async () => {
-    // Nodes the speed test already gave up on would only hold the check up.
-    const nodes = layout.visible.filter(
+    // Nodes the speed test gave up on go last, so they hold none of the others up.
+    const nodes = [...layout.visible, ...layout.timedOut].filter(
       (name) => memberByName.get(name)?.kind === 'node',
     )
     if (nodes.length === 0) return
     const scope = aiScope
+    const total = nodes.length
     let done = 0
-    setAiProgress({ done, total: nodes.length })
+    let found = 0
+    const missed: AiChecks[string] = {}
+    setAiProgress({ done, total, found })
     try {
       await checkAiNodes(nodes, (node, result) => {
-        setAiProgress({ done: ++done, total: nodes.length })
-        const tag = result && aiTagOf(result)
-        if (!tag) return
+        const check = { tag: aiTagOf(result), at: Date.now() }
+        const answered = check.tag !== 'unreachable' && check.tag !== 'unknown'
+        if (answered) found += 1
+        else missed[node] = check
+        setAiProgress({ done: ++done, total, found })
+        if (!answered) return
         setAiChecks((checks) => ({
           ...checks,
-          [scope]: { ...checks[scope], [node]: { tag, at: Date.now() } },
+          [scope]: { ...checks[scope], [node]: check },
         }))
       })
+      if (found === 0) {
+        // Every node failing points at the network, which says nothing about any one of them.
+        showNotice.error(t('mvp.nodes.ai.noResult'))
+        return
+      }
+      // Providers rename nodes, so tags of names no longer listed would pile up.
+      setAiChecks((checks) => ({
+        ...checks,
+        [scope]: Object.fromEntries(
+          Object.entries({ ...checks[scope], ...missed }).filter(([name]) =>
+            memberByName.has(name),
+          ),
+        ),
+      }))
     } catch (error) {
       console.error('[Proxy MVP] AI check failed:', error)
       showNotice.error(t('mvp.nodes.ai.failed'))
@@ -838,12 +841,7 @@ const MvpNodesPage = () => {
                     busy={aiProgress !== null}
                     size={18}
                     segments={
-                      aiProgress
-                        ? fractionSegments(
-                            aiProgress.done / aiProgress.total,
-                            RING_SEGMENTS,
-                          )
-                        : undefined
+                      aiProgress ? checkSegments(aiProgress) : undefined
                     }
                   >
                     <BotIcon size={18} />
@@ -1234,6 +1232,13 @@ const MvpNodesPage = () => {
                   value={url}
                   disabled={importing}
                   onChange={(event) => setUrl(event.target.value)}
+                  onPaste={(event) => {
+                    // The field would drop the line breaks that separate several node links.
+                    const pasted = event.clipboardData.getData('text').trim()
+                    if (url || !/[\r\n]/.test(pasted)) return
+                    event.preventDefault()
+                    setUrl(pasted.replace(/\s+/g, ' '))
+                  }}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' && url.trim()) void onImport()
                     if (event.key === 'Escape') setUrl('')

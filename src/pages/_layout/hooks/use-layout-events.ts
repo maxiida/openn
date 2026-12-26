@@ -35,6 +35,7 @@ export const useLayoutEvents = (
       {
         'profile-changed': handleProfileChanged,
         'verge://refresh-profiles': () => void revalidateProfiles(),
+        'profile-update-completed': () => void revalidateProfiles(),
         'verge://refresh-clash-config': () => {
           revalidateKeys([
             'getProxyView',

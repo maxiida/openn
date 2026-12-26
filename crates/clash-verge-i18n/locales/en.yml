@@ -5,16 +5,19 @@ notifications:
     body: Check your Wi-Fi or cable.
   nodeDown:
     title: Node is down
-    body: Sites outside the mainland won't load. Try another node.
+    body: Sites outside China won't load. Try another node.
   nodeRecovered:
     title: Connection restored
     body: Your node is working again.
+  lowTraffic:
+    title: Running low on data
+    body: '{percent}% of this cycle''s data is used.'
   aiNodeDown:
     title: AI node is down
     body: Claude and ChatGPT won't load for now.
   aiNodeMissing:
-    title: AI node is gone
-    body: It's no longer in your subscription. AI uses the main node.
+    title: AI node is no longer in your subscription
+    body: AI uses the main node for now.
   aiNodeRecovered:
     title: AI node is back
     body: Claude and ChatGPT work again.
@@ -56,8 +59,8 @@ notifications:
     installNow: Install Now
     later: Later
 service:
-  adminInstallPrompt: Installing the Openn service requires administrator privileges.
-  adminUninstallPrompt: Uninstalling the Openn service requires administrator privileges.
+  adminInstallPrompt: Installing Openn's background component requires administrator privileges.
+  adminUninstallPrompt: Uninstalling Openn's background component requires administrator privileges.
 launchGuard:
   currentExeError: 'Unable to determine the application location: {error}'
   homeDirError: 'Unable to determine the current user''s home directory. The application will exit: {error}'

@@ -17,6 +17,7 @@ interface VergeEvents {
   'verge://navigate': string
   /** Whether the selected node stopped responding, as the tray and Dock dots show it. */
   'verge://connection-health-changed': boolean
+  'verge://mac-woke': null
   /** Whether the AI node answers, or is missing from the profile, while AI routing is on. */
   'verge://ai-node-health-changed': AiNodeHealth
   'profile-changed': string

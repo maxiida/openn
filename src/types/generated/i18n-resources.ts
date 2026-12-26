@@ -504,7 +504,6 @@ export interface TranslationResources {
           vpnHint: string
         }
         sites: {
-          allOkHint: string
           baidu: string
           domestic: string
           foreignDownHint: string
@@ -537,11 +536,14 @@ export interface TranslationResources {
           check: string
           checking: string
           failed: string
+          noResult: string
           tag: {
             available: string
             good: string
             limited: string
             risky: string
+            unknown: string
+            unreachable: string
             unsupported: string
           }
         }
@@ -732,6 +734,8 @@ export interface TranslationResources {
           stop: string
         }
         compare: {
+          atLeast: string
+          atLeastDesc: string
           broadband: string
           evenDesc: string
           latencyValue: string
@@ -773,6 +777,7 @@ export interface TranslationResources {
           download: string
           latency: string
           nodeStep: string
+          retestStep: string
           title: string
         }
         what: {
@@ -818,6 +823,8 @@ export interface TranslationResources {
         expired: string
         expiresIn: string
         expiresOn: string
+        left: string
+        lowNotice: string
         total: string
       }
     }

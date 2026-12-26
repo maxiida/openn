@@ -1,7 +1,7 @@
 import {
   decodeAndTrim,
   getIfNotBlank,
-  parseBoolOrPresence,
+  parseInsecure,
   parsePortOrDefault,
   parseQueryStringNormalized,
   parseUrlLike,
@@ -48,14 +48,14 @@ export function URI_Trojan(line: string): IProxyTrojanConfig {
   if (params.alpn) {
     proxy.alpn = params.alpn.split(',')
   }
-  if (params.sni) {
-    proxy.sni = params.sni
+  const sni = params.sni || params.peer
+  if (sni) {
+    proxy.sni = sni
   }
-  if (Object.prototype.hasOwnProperty.call(params, 'skip-cert-verify')) {
-    proxy['skip-cert-verify'] = parseBoolOrPresence(params['skip-cert-verify'])
-  }
+  const insecure = parseInsecure(params)
+  if (insecure !== undefined) proxy['skip-cert-verify'] = insecure
 
-  proxy.fingerprint = params.fingerprint ?? params.fp
+  proxy.fingerprint = params.fingerprint
 
   if (params.encryption) {
     const encryption = params.encryption.split(';')
@@ -68,10 +68,9 @@ export function URI_Trojan(line: string): IProxyTrojanConfig {
     }
   }
 
-  if (params['client-fingerprint']) {
-    proxy['client-fingerprint'] = params[
-      'client-fingerprint'
-    ] as ClientFingerprint
+  const clientFingerprint = params['client-fingerprint'] || params.fp
+  if (clientFingerprint) {
+    proxy['client-fingerprint'] = clientFingerprint as ClientFingerprint
   }
 
   if (proxy.network === 'ws') {
@@ -82,7 +81,7 @@ export function URI_Trojan(line: string): IProxyTrojanConfig {
       proxy['ws-opts'] = wsOpts
     }
   } else if (proxy.network === 'grpc') {
-    const serviceName = getIfNotBlank(path)
+    const serviceName = getIfNotBlank(params.serviceName ?? path)
     if (serviceName) {
       proxy['grpc-opts'] = { 'grpc-service-name': serviceName }
     }

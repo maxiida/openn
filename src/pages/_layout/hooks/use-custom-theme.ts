@@ -586,10 +586,6 @@ export const useCustomTheme = () => {
         mode === 'light' ? '#cccccc' : '#1E1E1E',
       )
       rootEle.style.setProperty(
-        '--scrollbar-bg',
-        glass ? 'transparent' : dt.background_color,
-      )
-      rootEle.style.setProperty(
         '--scrollbar-thumb',
         mode === 'light' ? '#c1c1c1' : '#555555',
       )
@@ -627,9 +623,9 @@ export const useCustomTheme = () => {
       const globalStyles = `
         /* 修复滚动条样式 */
         ::-webkit-scrollbar {
-          width: 8px;
-          height: 8px;
-          background-color: var(--scrollbar-bg);
+          width: var(--scrollbar-size);
+          height: var(--scrollbar-size);
+          background-color: transparent;
         }
         ::-webkit-scrollbar-thumb {
           background-color: var(--scrollbar-thumb);

@@ -37,6 +37,9 @@ pub enum NotificationEvent<'a> {
     AiNodeRecovered {
         node: &'a str,
     },
+    LowTraffic {
+        percent: &'a str,
+    },
 }
 
 /// Whether the user could miss an in-app notice: unless Openn's window is in front, they are
@@ -146,6 +149,13 @@ pub async fn notify_event<'a>(event: NotificationEvent<'a>) {
             let title = clash_verge_i18n::t!("notifications.aiNodeMissing.title");
             let body = clash_verge_i18n::t!("notifications.aiNodeMissing.body")
                 .replace("{node}", node)
+                .into();
+            notify(title, body);
+        }
+        NotificationEvent::LowTraffic { percent } => {
+            let title = clash_verge_i18n::t!("notifications.lowTraffic.title");
+            let body = clash_verge_i18n::t!("notifications.lowTraffic.body")
+                .replace("{percent}", percent)
                 .into();
             notify(title, body);
         }

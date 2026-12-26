@@ -10,8 +10,8 @@ use clash_verge_logging::{Type, logging_error};
 
 const DARK_BACKGROUND_COLOR: Color = Color(31, 30, 29, 255); // #1F1E1D
 const LIGHT_BACKGROUND_COLOR: Color = Color(255, 255, 255, 255); // #FFFFFF
-const DARK_BACKGROUND_HEX: &str = "#2E303D";
-const LIGHT_BACKGROUND_HEX: &str = "#F5F5F5";
+const DARK_BACKGROUND_HEX: &str = "#1F1E1D";
+const LIGHT_BACKGROUND_HEX: &str = "#FFFFFF";
 
 const DEFAULT_WIDTH: f64 = 1016.0;
 const DEFAULT_HEIGHT: f64 = 736.0;
@@ -120,7 +120,13 @@ pub async fn build_new_window() -> Result<WebviewWindow, String> {
 
     let background_color = window_background_color(latest.theme_mode.as_deref(), glass);
 
-    let initial_script = build_window_initial_script(initial_theme_mode, DARK_BACKGROUND_HEX, LIGHT_BACKGROUND_HEX);
+    // An opaque loading overlay would hide the glass and then flash as it fades out.
+    let (dark_background, light_background) = if glass {
+        ("transparent", "transparent")
+    } else {
+        (DARK_BACKGROUND_HEX, LIGHT_BACKGROUND_HEX)
+    };
+    let initial_script = build_window_initial_script(initial_theme_mode, dark_background, light_background);
 
     let mut builder = tauri::WebviewWindowBuilder::new(
         app_handle,

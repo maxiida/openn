@@ -147,33 +147,24 @@ pub fn parse_str<T: FromStr>(target: &str, key: &str) -> Option<T> {
     })
 }
 
-/// Masks query values and token-like path segments for logging.
+/// Keeps only the scheme, host and query names for logging: a token can sit anywhere else.
 pub fn mask_url(url: &str) -> String {
     let (path_part, query_part) = match url.find('?') {
         Some(pos) => (&url[..pos], Some(&url[pos + 1..])),
         None => (url, None),
     };
 
-    let host_end = path_part
-        .find("://")
-        .and_then(|scheme_end| {
-            path_part[scheme_end + 3..]
-                .find('/')
-                .map(|slash| scheme_end + 3 + slash)
-        })
-        .unwrap_or(path_part.len());
+    let host_start = path_part.find("://").map_or(0, |scheme_end| scheme_end + 3);
+    let host_end = path_part[host_start..]
+        .find('/')
+        .map_or(path_part.len(), |slash| host_start + slash);
+    let host = &path_part[host_start..host_end];
 
-    let scheme_and_host = &path_part[..host_end];
-    let path = &path_part[host_end..]; // starts with '/' or empty
+    let mut result = path_part[..host_start].to_owned();
+    result.push_str(host.rsplit_once('@').map_or(host, |(_, host)| host));
 
-    let mut result = scheme_and_host.to_owned();
-
-    if !path.is_empty() {
-        let masked: Vec<&str> = path
-            .split('/')
-            .map(|seg| if seg.len() > 16 { "***" } else { seg })
-            .collect();
-        result.push_str(&masked.join("/"));
+    if path_part.len() > host_end + 1 {
+        result.push_str("/***");
     }
 
     if let Some(query) = query_part {
@@ -182,7 +173,7 @@ pub fn mask_url(url: &str) -> String {
             .split('&')
             .map(|param| match param.find('=') {
                 Some(eq) => format!("{}=***", &param[..eq]),
-                None => param.to_owned(),
+                None => "***".to_owned(),
             })
             .collect();
         result.push_str(&masked_query.join("&"));
@@ -313,4 +304,19 @@ pub fn snapshot_path(original_path: &Path) -> Result<PathBuf> {
     })?;
 
     Ok(temp_path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mask_url;
+
+    #[test]
+    fn mask_url_hides_every_place_a_token_can_sit() {
+        assert_eq!(mask_url("https://a.com/s/abc123"), "https://a.com/***");
+        assert_eq!(
+            mask_url("https://me:pw@a.com:8443/x?token=abc&def"),
+            "https://a.com:8443/***?token=***&***"
+        );
+        assert_eq!(mask_url("https://a.com/"), "https://a.com");
+    }
 }

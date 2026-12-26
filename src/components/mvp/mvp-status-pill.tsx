@@ -34,6 +34,7 @@ export const MvpStatusPill = ({
 }: Props) => (
   <Box
     component={onClick ? ButtonBase : 'span'}
+    {...(onClick && { disableRipple: true })}
     onClick={onClick}
     {...props}
     sx={[
@@ -51,6 +52,10 @@ export const MvpStatusPill = ({
         fontVariantNumeric: 'tabular-nums',
         cursor: onClick ? 'pointer' : 'help',
         transition: 'background-color 150ms, color 150ms',
+        '&.Mui-focusVisible': {
+          outline: '2px solid',
+          outlineOffset: 2,
+        },
       },
       pillColors(loading ? 'text.secondary' : color),
       ...(Array.isArray(sx) ? sx : [sx]),

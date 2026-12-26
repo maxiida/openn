@@ -124,6 +124,21 @@ export function parseBoolOrPresence(value: string | undefined): boolean {
   return /^(?:true|1)$/i.test(trimmed)
 }
 
+const INSECURE_KEYS = [
+  'allowInsecure',
+  'allow-insecure',
+  'insecure',
+  'skip-cert-verify',
+]
+
+/** Clients disagree on this parameter's name; undefined when the link has none of them. */
+export function parseInsecure(
+  params: Record<string, string | undefined>,
+): boolean | undefined {
+  const key = INSECURE_KEYS.find((name) => Object.hasOwn(params, name))
+  return key ? parseBoolOrPresence(params[key]) : undefined
+}
+
 export function parseVlessFlow(value: string | undefined): string | undefined {
   const flow = getIfNotBlank(value)
   if (!flow) return undefined

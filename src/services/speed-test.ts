@@ -20,6 +20,7 @@ const DIRECT_TEST_URL =
   'https://cdn.npmmirror.com/packages/@next/swc-darwin-arm64/14.2.3/swc-darwin-arm64-14.2.3.tgz'
 // Gives up on a node that takes this long to deliver anything.
 const FIRST_BYTE_TIMEOUT_MS = 10_000
+const LATENCY_SAMPLES = 3
 
 /** Megabytes a test through the node spends of the subscription at most. */
 export const NODE_TEST_MB = SPEED_TEST_BYTES / 1_000_000
@@ -151,10 +152,23 @@ export const measureDownloadMbps = async (
   return { mbps: toMbps(bytes, ms), bytes: total }
 }
 
-/** Handshake time to the test server, through the same route the test takes. */
-export const measureLatencyMs = async (direct = false) => {
-  const delay = await cmdTestDelay(
-    direct ? DIRECT_TEST_URL : 'https://speed.cloudflare.com',
-  ).catch(() => 0)
-  return classifyDelay(delay, MVP_DELAY_TIMEOUT) === 'measured' ? delay : null
+/**
+ * Median handshake time to the test server, through the same route the test takes. A single
+ * handshake varies several times over on a jittery Wi-Fi link.
+ */
+export const measureLatencyMs = async (
+  direct = false,
+  signal?: AbortSignal,
+) => {
+  const samples: number[] = []
+  while (samples.length < LATENCY_SAMPLES && !signal?.aborted) {
+    const delay = await cmdTestDelay(
+      direct ? DIRECT_TEST_URL : 'https://speed.cloudflare.com',
+    ).catch(() => 0)
+    // Each failure can take the full timeout, so the first one ends the sampling.
+    if (classifyDelay(delay, MVP_DELAY_TIMEOUT) !== 'measured') break
+    samples.push(delay)
+  }
+  samples.sort((a, b) => a - b)
+  return samples[Math.floor((samples.length - 1) / 2)] ?? null
 }

@@ -5,14 +5,17 @@ import { CalendarIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { mvpCommandKey } from '@/hooks/use-mvp-shortcuts'
-import { formatProfileUpdated, formatTrafficAmount } from '@/services/mvp'
+import {
+  formatProfileUpdated,
+  formatTrafficAmount,
+  getTrafficUsage,
+} from '@/services/mvp'
 import type { MvpSegment } from '@/utils/mvp-progress'
 
 import { MvpProgressRing } from './mvp-progress-ring'
 import { MvpShortcutHint } from './mvp-shortcut-hint'
 
 const CELL_COUNT = 20
-const LOW_RATIO = 0.1
 const EXPIRY_WARN_DAYS = 3
 
 interface Props {
@@ -31,16 +34,14 @@ export const MvpUsageCard = ({
   onUpdate,
 }: Props) => {
   const { t, i18n } = useTranslation()
+  const expire = profile.extra?.expire ?? 0
   const {
-    upload = 0,
-    download = 0,
     total = 0,
-    expire = 0,
-  } = profile.extra ?? {}
+    remaining = 0,
+    low = false,
+  } = getTrafficUsage(profile) ?? {}
   if (total <= 0 && expire <= 0) return null
 
-  const remaining = Math.max(0, total - upload - download)
-  const low = total > 0 && remaining / total < LOW_RATIO
   const fillColor = low ? 'warning.main' : 'text.primary'
 
   const expireAt = dayjs.unix(expire)

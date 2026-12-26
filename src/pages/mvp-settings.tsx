@@ -532,33 +532,16 @@ const MvpSettingsPage = () => {
               }}
             />
           </Row>
-          <Row
-            label={t('mvp.settings.aiCheck.label')}
-            hint={t('mvp.settings.aiCheck.hint')}
-          >
-            <Switch
-              checked={verge?.enable_ai_check !== false}
-              disabled={!verge}
-              onChange={(_, checked) =>
-                onPreference({ enable_ai_check: checked })
-              }
-              slotProps={{
-                input: { 'aria-label': t('mvp.settings.aiCheck.label') },
-              }}
-            />
-          </Row>
-          <Row label={t('mvp.settings.autoDelayTest.label')}>
-            <Switch
-              checked={verge?.enable_auto_delay_test !== false}
-              disabled={!verge}
-              onChange={(_, checked) =>
-                onPreference({ enable_auto_delay_test: checked })
-              }
-              slotProps={{
-                input: {
-                  'aria-label': t('mvp.settings.autoDelayTest.label'),
-                },
-              }}
+          <Row label={t('mvp.settings.language.label')}>
+            <MvpSegmented
+              label={t('mvp.settings.language.label')}
+              value={language}
+              options={[
+                { value: '', label: t('mvp.settings.language.system') },
+                { value: 'zh', label: '中文' },
+                { value: 'en', label: 'English' },
+              ]}
+              onChange={(value) => onPreference({ language: value })}
             />
           </Row>
           <Row
@@ -605,16 +588,68 @@ const MvpSettingsPage = () => {
               }}
             />
           </Row>
-          <Row label={t('mvp.settings.language.label')}>
-            <MvpSegmented
-              label={t('mvp.settings.language.label')}
-              value={language}
+        </Section>
+
+        <Section title={t('mvp.settings.appearance.label')}>
+          <Row label={t('mvp.settings.appearance.theme')}>
+            <MvpSegmented<ThemeMode>
+              label={t('mvp.settings.appearance.theme')}
+              value={themeMode}
               options={[
-                { value: '', label: t('mvp.settings.language.system') },
-                { value: 'zh', label: '中文' },
-                { value: 'en', label: 'English' },
+                { value: 'system', label: t('mvp.settings.appearance.system') },
+                { value: 'light', label: t('mvp.settings.appearance.light') },
+                { value: 'dark', label: t('mvp.settings.appearance.dark') },
               ]}
-              onChange={(value) => onPreference({ language: value })}
+              onChange={(value) => onPreference({ theme_mode: value })}
+            />
+          </Row>
+          {SUPPORTS_GLASS && (
+            <Row
+              label={t('mvp.settings.glass.label')}
+              hint={t('mvp.settings.glass.hint')}
+            >
+              <Switch
+                checked={verge?.enable_glass === true}
+                disabled={!verge}
+                onChange={(_, checked) =>
+                  onPreference({ enable_glass: checked })
+                }
+                slotProps={{
+                  input: { 'aria-label': t('mvp.settings.glass.label') },
+                }}
+              />
+            </Row>
+          )}
+        </Section>
+
+        <Section title={t('mvp.nodes.title')}>
+          <Row label={t('mvp.settings.autoDelayTest.label')}>
+            <Switch
+              checked={verge?.enable_auto_delay_test !== false}
+              disabled={!verge}
+              onChange={(_, checked) =>
+                onPreference({ enable_auto_delay_test: checked })
+              }
+              slotProps={{
+                input: {
+                  'aria-label': t('mvp.settings.autoDelayTest.label'),
+                },
+              }}
+            />
+          </Row>
+          <Row
+            label={t('mvp.settings.aiCheck.label')}
+            hint={t('mvp.settings.aiCheck.hint')}
+          >
+            <Switch
+              checked={verge?.enable_ai_check !== false}
+              disabled={!verge}
+              onChange={(_, checked) =>
+                onPreference({ enable_ai_check: checked })
+              }
+              slotProps={{
+                input: { 'aria-label': t('mvp.settings.aiCheck.label') },
+              }}
             />
           </Row>
         </Section>
@@ -690,38 +725,6 @@ const MvpSettingsPage = () => {
               </ButtonBase>
             </Row>
           </Collapse>
-        </Section>
-
-        <Section title={t('mvp.settings.appearance.label')}>
-          <Row label={t('mvp.settings.appearance.theme')}>
-            <MvpSegmented<ThemeMode>
-              label={t('mvp.settings.appearance.theme')}
-              value={themeMode}
-              options={[
-                { value: 'system', label: t('mvp.settings.appearance.system') },
-                { value: 'light', label: t('mvp.settings.appearance.light') },
-                { value: 'dark', label: t('mvp.settings.appearance.dark') },
-              ]}
-              onChange={(value) => onPreference({ theme_mode: value })}
-            />
-          </Row>
-          {SUPPORTS_GLASS && (
-            <Row
-              label={t('mvp.settings.glass.label')}
-              hint={t('mvp.settings.glass.hint')}
-            >
-              <Switch
-                checked={verge?.enable_glass === true}
-                disabled={!verge}
-                onChange={(_, checked) =>
-                  onPreference({ enable_glass: checked })
-                }
-                slotProps={{
-                  input: { 'aria-label': t('mvp.settings.glass.label') },
-                }}
-              />
-            </Row>
-          )}
         </Section>
       </Box>
 

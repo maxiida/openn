@@ -72,6 +72,7 @@ export function URI_TUIC(line: string): IProxyTuicConfig {
       case 'udp-relay-mode':
         proxy['udp-relay-mode'] = value
         break
+      case 'congestion-control':
       case 'congestion-controller':
         proxy['congestion-controller'] = value
         break
@@ -83,6 +84,8 @@ export function URI_TUIC(line: string): IProxyTuicConfig {
         break
       case 'skip-cert-verify':
       case 'allow-insecure':
+      case 'allowInsecure':
+      case 'insecure':
         proxy['skip-cert-verify'] = parseBoolOrPresence(value)
         break
       case 'max-open-streams':

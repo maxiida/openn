@@ -10,6 +10,8 @@ const REGION_URL = 'https://claude.ai/cdn-cgi/trace'
 const REQUEST_TIMEOUT_MS = 10_000
 // Nodes checked at once; more mostly piles onto the slow ones.
 const NODE_CONCURRENCY = 6
+// A working node often drops its first connection, so one failure says little about it.
+const NODE_ATTEMPTS = 3
 
 // Anthropic's supported countries and regions (anthropic.com/supported-countries, October 2026);
 // Claude refuses everywhere else, and ChatGPT refuses the places Chinese users commonly land on.
@@ -35,6 +37,17 @@ export interface AiCheckResult {
   /** IPPure's score; lower looks more like an ordinary user. */
   score: number | null
   residential: boolean | null
+}
+
+/** What a node list shows for a checked node. */
+export type AiTag = AiVerdict | 'available' | 'unreachable'
+
+export const aiTagOf = (result: AiCheckResult | null): AiTag => {
+  if (!result) return 'unreachable'
+  // IPPure turns some exits away; a supported region still reaches the AI services.
+  return result.verdict === 'unknown' && result.region
+    ? 'available'
+    : result.verdict
 }
 
 /** Score bands of the purity meter; the AI verdict changes at 35 and 70. */
@@ -139,29 +152,43 @@ export const checkAi = async (mixedPort: number): Promise<AiCheckResult> => {
 
 /**
  * Checks each node through its own port on a probe core, leaving the running core untouched.
- * A node that does not answer gets no result.
+ * A node that never connects gets null.
  */
 export const checkAiNodes = async (
   nodes: string[],
   onResult: (node: string, result: AiCheckResult | null) => void,
 ) => {
-  const queue = Object.entries(await startAiProbe(nodes))
+  const ports = await startAiProbe(nodes)
+  const queue = nodes
+    .filter((node) => ports[node])
+    .map((node) => ({ node, port: ports[node], attempt: 1 }))
   // Many nodes share an exit, and IPPure only needs to see each exit once.
   const infoByIp = new Map<string, Promise<IpInfo | null>>()
   try {
     await Promise.all(
       Array.from({ length: NODE_CONCURRENCY }, async () => {
         for (let next = queue.shift(); next; next = queue.shift()) {
-          const [node, port] = next
+          const { node, port, attempt } = next
           const trace = await fetchTrace(port).catch(() => null)
           if (!trace) {
-            onResult(node, null)
+            if (attempt < NODE_ATTEMPTS) {
+              queue.push({ node, port, attempt: attempt + 1 })
+              continue
+            }
+            // An answer from anywhere else means the node works and only Claude stayed silent.
+            const connects = await fetchIpInfo(port).then(
+              () => true,
+              () => false,
+            )
+            onResult(node, connects ? judge(null, null) : null)
             continue
           }
           const key = trace.ip ?? node
           let info = infoByIp.get(key)
           if (!info) {
-            info = fetchIpInfo(port).catch(() => null)
+            info = fetchIpInfo(port)
+              .catch(() => fetchIpInfo(port))
+              .catch(() => null)
             infoByIp.set(key, info)
           }
           onResult(node, judge(trace, await info))

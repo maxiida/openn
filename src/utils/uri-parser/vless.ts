@@ -3,7 +3,7 @@ import {
   decodeBase64OrOriginal,
   getIfNotBlank,
   parseBool,
-  parseBoolOrPresence,
+  parseInsecure,
   parseQueryStringNormalized,
   parseRequiredPort,
   parseUrlLike,
@@ -104,9 +104,8 @@ export function URI_VLESS(line: string): IProxyVlessConfig {
 
   proxy['client-fingerprint'] = params.fp as ClientFingerprint
   proxy.alpn = params.alpn ? params.alpn.split(',') : undefined
-  if (Object.prototype.hasOwnProperty.call(params, 'allowInsecure')) {
-    proxy['skip-cert-verify'] = parseBoolOrPresence(params.allowInsecure)
-  }
+  const insecure = parseInsecure(params)
+  if (insecure !== undefined) proxy['skip-cert-verify'] = insecure
 
   if (params.security === 'reality') {
     const opts: IProxyVlessConfig['reality-opts'] = {}
@@ -141,10 +140,6 @@ export function URI_VLESS(line: string): IProxyVlessConfig {
     } else {
       network = 'tcp'
     }
-
-    if (params.type === 'ws') {
-      httpupgrade = true
-    }
   }
 
   proxy.network = network
@@ -156,7 +151,7 @@ export function URI_VLESS(line: string): IProxyVlessConfig {
     switch (proxy.network) {
       case 'grpc':
         {
-          const serviceName = getIfNotBlank(path)
+          const serviceName = getIfNotBlank(params.serviceName ?? path)
           if (serviceName) {
             proxy['grpc-opts'] = { 'grpc-service-name': serviceName }
           }

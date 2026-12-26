@@ -737,7 +737,7 @@ const useSpeedTest = () => {
     const latencyShare = span / 6
     setStage(stepLabel ?? t('mvp.speedTest.running.latency'))
     paint(from, null, 'ms')
-    const latency = await measureLatencyMs(direct)
+    const latency = await measureLatencyMs(direct, signal)
     if (signal.aborted) throw new DOMException('Stopped', 'AbortError')
 
     setStage(stepLabel ?? t('mvp.speedTest.running.download'))
@@ -764,20 +764,36 @@ const useSpeedTest = () => {
     try {
       let result: SpeedOutcome
       if (mode === 'both') {
-        const direct = await measure(
+        let direct = await measure(
           true,
           0,
-          0.4,
+          0.35,
           controller.signal,
           t('mvp.speedTest.running.directStep'),
         )
         const node = await measure(
           false,
-          0.4,
-          1,
+          0.35,
+          0.75,
           controller.signal,
           t('mvp.speedTest.running.nodeStep', { name: nodeName }),
         )
+        // Node traffic crosses this network too, so a slower direct reading caught a stall.
+        if (node.down > direct.down) {
+          try {
+            const retest = await measure(
+              true,
+              0.75,
+              1,
+              controller.signal,
+              t('mvp.speedTest.running.retestStep'),
+            )
+            if (retest.down > direct.down) direct = retest
+          } catch (error) {
+            if (controller.signal.aborted) throw error
+            console.warn('[Proxy MVP] Speed retest failed:', error)
+          }
+        }
         result = { mode, direct, node }
       } else {
         result = {
@@ -873,11 +889,13 @@ const ResultCell = ({
 const CompareBar = ({
   label,
   value,
+  text = value === null ? '—' : `${formatMbps(value)} Mbps`,
   max,
   color,
 }: {
   label: string
   value: number | null
+  text?: string
   max: number
   color: string
 }) => (
@@ -912,7 +930,7 @@ const CompareBar = ({
           whiteSpace: 'nowrap',
         }}
       >
-        {value === null ? '—' : `${formatMbps(value)} Mbps`}
+        {text}
       </Box>
     </Box>
     <Box sx={{ height: 8, borderRadius: 1, bgcolor: 'action.hover' }}>
@@ -959,6 +977,9 @@ const SpeedTab = ({
   const nodeHeldBack =
     outcome?.mode !== 'both' ||
     outcome.node.down < outcome.direct.down * NODE_PAR_RATIO
+  // Still below the node after the retest: the node's speed is the least this network can do.
+  const directAtLeast =
+    outcome?.mode === 'both' && outcome.direct.down < outcome.node.down
   const slow =
     headline !== undefined &&
     mode !== 'direct' &&
@@ -1044,7 +1065,9 @@ const SpeedTab = ({
       ? t('mvp.speedTest.compare.slowDesc', params)
       : nodeHeldBack
         ? t('mvp.speedTest.compare.okDesc', params)
-        : t('mvp.speedTest.compare.evenDesc', params)
+        : directAtLeast
+          ? t('mvp.speedTest.compare.atLeastDesc', params)
+          : t('mvp.speedTest.compare.evenDesc', params)
   } else {
     const down = outcome?.reading.down ?? 0
     const tier = mvpSpeedTier(down)
@@ -1074,7 +1097,14 @@ const SpeedTab = ({
         </Typography>
         <CompareBar
           label={t('mvp.speedTest.compare.broadband')}
-          value={direct.down}
+          value={directAtLeast ? node.down : direct.down}
+          text={
+            directAtLeast
+              ? t('mvp.speedTest.compare.atLeast', {
+                  value: `${formatMbps(node.down)} Mbps`,
+                })
+              : undefined
+          }
           max={max}
           color="text.disabled"
         />

@@ -1,5 +1,5 @@
 use crate::config::Config;
-use crate::core::handle;
+use crate::core::{handle, proxy_control};
 use crate::process::AsyncHandler;
 use crate::utils::notification::{NotificationEvent, needs_system_notification, notify_event};
 use crate::utils::window_manager::WindowManager;
@@ -24,9 +24,23 @@ const HEALTHY_INTERVAL: Duration = Duration::from_secs(30);
 const RETRY_INTERVAL: Duration = Duration::from_secs(10);
 /// A node the user just picked gets the home page's quicker verdict, so the dot and the page agree.
 const SWITCH_FAILURE_THRESHOLD: u32 = 2;
-const SWITCH_RETRY_INTERVAL: Duration = Duration::from_secs(3);
-/// Tokio timers stop while the Mac sleeps, so a wall-clock gap this far past the wait marks a wake-up.
-const SLEEP_SLACK: Duration = Duration::from_secs(15);
+/// Used after a node switch, a wake-up and a reconnect, when a result is wanted soon.
+const QUICK_RETRY_INTERVAL: Duration = Duration::from_secs(3);
+/// A shorter gap between the two clocks is a clock adjustment, not sleep.
+const SLEEP_SLACK: Duration = Duration::from_secs(3);
+/// How often a wait checks whether the Mac slept. The home page retries after 3 seconds and must
+/// hear of the wake-up before its second failure.
+const SLEEP_CHECK_INTERVAL: Duration = Duration::from_secs(2);
+/// Wi-Fi and the node need a while after a wake-up, so failures until then turn nothing red.
+/// `WAKE_GRACE_MS` in use-connection-unhealthy.ts is the same.
+const WAKE_GRACE: Duration = Duration::from_secs(30);
+/// A sleeping Mac wakes itself about hourly for some 10 seconds; the tunnel is left alone then.
+const WAKE_RECONNECT_DELAY: Duration = Duration::from_secs(10);
+const WAKE_RECONNECT_WINDOW: Duration = Duration::from_secs(60);
+const RECONNECT_FAILURES: u32 = 2;
+const RECONNECT_COOLDOWN: Duration = Duration::from_secs(60);
+/// A core that lost its network interface refuses at once; a real outage takes time to fail.
+const REFUSED_AT_ONCE: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -127,6 +141,16 @@ async fn set_unhealthy(unhealthy: bool) {
     }
 }
 
+/// Drops the verdict from before the Mac slept: it says nothing about the network it woke to.
+async fn forget_verdict() {
+    NODE_DOWN_NOTIFIED.store(false, Ordering::Relaxed);
+    if status_icon::global().set_unhealthy(false) {
+        handle::Handle::connection_health_changed(false);
+        let verge = Config::verge().await.data_arc();
+        status_icon::global().sync(Tray::is_connected(&verge));
+    }
+}
+
 async fn notify_node_health(unhealthy: bool) {
     let view = crate::cmd::get_proxy_view().await.ok();
     let node = view
@@ -137,7 +161,7 @@ async fn notify_node_health(unhealthy: bool) {
         .to_owned();
     if unhealthy {
         // The node is blamed only when the network itself still works.
-        let sent = if probe_direct_ok().await {
+        let sent = if probe_direct().await.is_ok() {
             notify_if_away(NotificationEvent::NodeDown { node: &node }, "node down").await
         } else {
             notify_if_away(NotificationEvent::NetworkDown, "network down").await
@@ -181,24 +205,99 @@ async fn notify_if_away(event: NotificationEvent<'_>, what: &'static str) -> boo
     true
 }
 
-async fn run(mut just_switched: bool) {
-    let mut failures = 0u32;
-    let mut ai = AiProbe::default();
-    let mut last_probe: Option<(SystemTime, Duration)> = None;
-    while !handle::Handle::global().is_exiting() {
-        if let Some((at, wait)) = last_probe
-            && let Ok(gap) = SystemTime::now().duration_since(at)
-            && gap > wait + SLEEP_SLACK
-        {
+/// Notices sleep: `Instant` stands still while the Mac sleeps, `SystemTime` does not.
+struct SleepClock {
+    wall: SystemTime,
+    awake: Instant,
+}
+
+impl SleepClock {
+    fn start() -> Self {
+        Self {
+            wall: SystemTime::now(),
+            awake: Instant::now(),
+        }
+    }
+
+    /// Whether the Mac slept since the last call.
+    fn slept(&mut self) -> bool {
+        let asleep = self
+            .wall
+            .elapsed()
+            .unwrap_or_default()
+            .saturating_sub(self.awake.elapsed());
+        *self = Self::start();
+        let slept = asleep > SLEEP_SLACK;
+        if slept {
             logging!(
                 info,
                 Type::Tray,
-                "health probe: resumed {}s after the last one (expected {}s), likely after sleep",
-                gap.as_secs(),
-                wait.as_secs()
+                "health probe: the Mac slept for {}s, starting over",
+                asleep.as_secs()
             );
         }
-        let main = probe().await;
+        slept
+    }
+
+    /// Waits out `interval`, or returns true as soon as the Mac wakes from a sleep during it.
+    async fn wait(&mut self, interval: Duration) -> bool {
+        let started = Instant::now();
+        while let Some(left) = interval.checked_sub(started.elapsed()).filter(|left| !left.is_zero()) {
+            tokio::time::sleep(left.min(SLEEP_CHECK_INTERVAL)).await;
+            if self.slept() {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+/// `awake_for` is the time since the last wake-up, `reconnected_ago` since the last reconnect.
+fn should_reconnect(
+    outage: Outage,
+    failures: u32,
+    awake_for: Option<Duration>,
+    reconnected_ago: Option<Duration>,
+) -> bool {
+    if failures < RECONNECT_FAILURES || awake_for.is_some_and(|awake| awake < WAKE_RECONNECT_DELAY) {
+        return false;
+    }
+    match outage {
+        Outage::Core => reconnected_ago.is_none_or(|ago| ago >= RECONNECT_COOLDOWN),
+        // Its connection from before the sleep may be dead without the core knowing. Past that,
+        // a silent node is the node's own trouble, and reconnecting would only cut everything else.
+        Outage::Node => awake_for
+            .is_some_and(|awake| awake < WAKE_RECONNECT_WINDOW && reconnected_ago.is_none_or(|ago| ago > awake)),
+        Outage::Other => false,
+    }
+}
+
+async fn run(mut just_switched: bool) {
+    let mut failures = 0u32;
+    let mut ai = AiProbe::default();
+    let mut clock = SleepClock::start();
+    let mut slept = false;
+    let mut woke: Option<Instant> = None;
+    let mut reconnected: Option<Instant> = None;
+    while !handle::Handle::global().is_exiting() {
+        if slept {
+            woke = Some(Instant::now());
+            failures = 0;
+            ai.failures = 0;
+            handle::Handle::mac_woke();
+            forget_verdict().await;
+        }
+        let probed = probe().await;
+        // A probe the sleep cut through failed because of the sleep.
+        if clock.slept() {
+            slept = true;
+            continue;
+        }
+        let main = match probed {
+            Probe::NoNode => None,
+            Probe::Ok => Some(true),
+            Probe::Failed(_) => Some(false),
+        };
         match main {
             Some(false) => failures += 1,
             Some(true) | None => {
@@ -214,25 +313,58 @@ async fn run(mut just_switched: bool) {
         } else {
             FAILURE_THRESHOLD
         };
+        let awake_for = woke.map(|at| at.elapsed());
+        let settling = awake_for.is_some_and(|awake| awake < WAKE_GRACE);
         // Between the first failure and the threshold the dot keeps what it showed.
-        if failures == 0 || failures >= threshold {
+        if failures == 0 || (failures >= threshold && !settling) {
             set_unhealthy(failures > 0).await;
         }
+        let reconnecting = if let Probe::Failed(outage) = probed
+            && should_reconnect(outage, failures, awake_for, reconnected.map(|at| at.elapsed()))
+            // Without Wi-Fi there is nothing to reconnect to, and the cooldown must not start.
+            && proxy_control::has_network_service().await
+        {
+            logging!(
+                info,
+                Type::Tray,
+                "health probe: reconnecting after {failures} failure(s), {outage:?}"
+            );
+            // Its own task: a node switch aborts this one, which must not leave the tunnel off.
+            let _ = AsyncHandler::spawn(crate::core::network_watch::reconnect).await;
+            reconnected = Some(Instant::now());
+            true
+        } else {
+            false
+        };
         set_ai_health(ai.check(main).await).await;
         let interval = if failures == 0 && ai.failures == 0 {
             HEALTHY_INTERVAL
-        } else if just_switched {
-            SWITCH_RETRY_INTERVAL
+        } else if just_switched || reconnecting || (settling && failures > 0) {
+            QUICK_RETRY_INTERVAL
         } else {
             RETRY_INTERVAL
         };
-        last_probe = Some((SystemTime::now(), interval));
-        tokio::time::sleep(interval).await;
+        slept = clock.wait(interval).await;
     }
 }
 
-/// `None` when there is no node to test.
-async fn probe() -> Option<bool> {
+enum Probe {
+    /// There is no node to test.
+    NoNode,
+    Ok,
+    Failed(Outage),
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Outage {
+    /// The core refuses every connection at once, even those that skip the node.
+    Core,
+    /// Only the node is silent.
+    Node,
+    Other,
+}
+
+async fn probe() -> Probe {
     let view = match crate::cmd::get_proxy_view().await {
         Ok(view) => view,
         Err(err) => {
@@ -242,10 +374,12 @@ async fn probe() -> Option<bool> {
                 "health probe failed: proxy view unavailable: {}",
                 err.detail
             );
-            return Some(false);
+            return Probe::Failed(Outage::Other);
         }
     };
-    let group = view.main_group()?;
+    let Some(group) = view.main_group() else {
+        return Probe::NoNode;
+    };
     let url = match group.test_url.as_deref().filter(|url| !url.is_empty()) {
         Some(url) => url.to_owned(),
         None => Config::verge()
@@ -259,40 +393,47 @@ async fn probe() -> Option<bool> {
     };
     let node = group.now.as_deref().unwrap_or("?");
     let started = Instant::now();
-    let failure = match handle::Handle::mihomo()
+    let (failure, answered) = match handle::Handle::mihomo()
         .delay_proxy_by_name(&group.name, &url, PROBE_TIMEOUT_MS)
         .await
     {
-        Ok(result) if result.delay > 0 => return Some(true),
-        Ok(_) => format!("no response from {url} within {PROBE_TIMEOUT_MS}ms"),
-        Err(err) => format!("core request failed: {err}"),
+        Ok(result) if result.delay > 0 => return Probe::Ok,
+        Ok(_) => (format!("no response from {url} within {PROBE_TIMEOUT_MS}ms"), true),
+        Err(err) => (format!("core request failed: {err}"), false),
+    };
+    let elapsed = started.elapsed();
+    let direct = probe_direct().await;
+    let outage = if direct.is_ok() {
+        Outage::Node
+    } else if answered && elapsed < REFUSED_AT_ONCE {
+        Outage::Core
+    } else {
+        Outage::Other
     };
     logging!(
         info,
         Type::Tray,
         "health probe failed: node {node} in {}: {failure} (after {}ms); direct: {}",
         group.name,
-        started.elapsed().as_millis(),
-        probe_direct().await
+        elapsed.as_millis(),
+        match direct {
+            Ok(delay) => format!("ok in {delay}ms"),
+            Err(failure) => failure,
+        }
     );
-    Some(false)
+    Probe::Failed(outage)
 }
 
-async fn probe_direct_ok() -> bool {
-    handle::Handle::mihomo()
-        .delay_proxy_by_name("DIRECT", DIRECT_PROBE_URL, PROBE_TIMEOUT_MS)
-        .await
-        .is_ok_and(|result| result.delay > 0)
-}
-
-async fn probe_direct() -> String {
+async fn probe_direct() -> Result<u32, String> {
     match handle::Handle::mihomo()
         .delay_proxy_by_name("DIRECT", DIRECT_PROBE_URL, PROBE_TIMEOUT_MS)
         .await
     {
-        Ok(result) if result.delay > 0 => format!("ok in {}ms", result.delay),
-        Ok(_) => format!("no response from {DIRECT_PROBE_URL} within {PROBE_TIMEOUT_MS}ms"),
-        Err(err) => format!("core request failed: {err}"),
+        Ok(result) if result.delay > 0 => Ok(result.delay),
+        Ok(_) => Err(format!(
+            "no response from {DIRECT_PROBE_URL} within {PROBE_TIMEOUT_MS}ms"
+        )),
+        Err(err) => Err(format!("core request failed: {err}")),
     }
 }
 
@@ -395,10 +536,11 @@ async fn set_ai_health(next: AiNodeHealth) {
     logging!(
         info,
         Type::Tray,
-        "AI node health changed: {:?} -> {:?} ({:?})",
+        "AI node: {} {:?} -> {} {:?}",
+        previous.node.as_deref().unwrap_or("none"),
         previous.state,
-        next.state,
-        next.node
+        next.node.as_deref().unwrap_or("none"),
+        next.state
     );
     if let Ok(payload) = serde_json::to_value(&next) {
         handle::Handle::ai_node_health_changed(payload);
@@ -424,5 +566,31 @@ async fn set_ai_health(next: AiNodeHealth) {
             }
         }
         AiNodeState::Off => AI_DOWN_NOTIFIED.store(false, Ordering::Relaxed),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Outage, should_reconnect};
+    use std::time::Duration;
+
+    #[test]
+    fn reconnects_only_when_the_tunnel_can_be_at_fault() {
+        let secs = |s| Some(Duration::from_secs(s));
+
+        assert!(should_reconnect(Outage::Core, 2, None, None));
+        assert!(!should_reconnect(Outage::Core, 1, None, None));
+        assert!(!should_reconnect(Outage::Core, 2, None, secs(30)));
+        assert!(should_reconnect(Outage::Core, 2, None, secs(60)));
+
+        // A sleeping Mac's own short wake-ups.
+        assert!(!should_reconnect(Outage::Core, 3, secs(6), None));
+
+        // A silent node: once after each wake-up, never otherwise.
+        assert!(should_reconnect(Outage::Node, 2, secs(13), None));
+        assert!(should_reconnect(Outage::Node, 2, secs(13), secs(500)));
+        assert!(!should_reconnect(Outage::Node, 4, secs(25), secs(5)));
+        assert!(!should_reconnect(Outage::Node, 9, secs(300), None));
+        assert!(!should_reconnect(Outage::Node, 9, None, None));
     }
 }

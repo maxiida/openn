@@ -4,7 +4,6 @@ import {
   Badge,
   Box,
   Button,
-  Fade,
   IconButton,
   Stack,
   Tooltip,
@@ -40,6 +39,7 @@ import { testMainGroup, useMainProxyGroup } from '@/hooks/use-main-proxy-group'
 import { useMvpConnected } from '@/hooks/use-mvp-connected'
 import { mvpCommandKey, useMvpShortcuts } from '@/hooks/use-mvp-shortcuts'
 import { useMvpSteps } from '@/hooks/use-mvp-steps'
+import { usePanelDrawer } from '@/hooks/use-panel-drawer'
 import { fetchProfilesIntoCache, useProfiles } from '@/hooks/use-profiles'
 import { useVerge } from '@/hooks/use-verge'
 import { useVisibility } from '@/hooks/use-visibility'
@@ -61,6 +61,8 @@ import delayManager from '@/services/delay'
 import {
   activateMvpProfile,
   ensureMvpMode,
+  formatTrafficAmount,
+  getTrafficUsage,
   isProfileUpdatedToday,
 } from '@/services/mvp'
 import {
@@ -99,13 +101,27 @@ let checkedNode: string | undefined
 const DELAY_REFRESH_MS = 30_000
 // Only probed while the routing tooltip is open, so it can refresh often.
 const AI_DELAY_REFRESH_MS = 3_000
-const PANEL_TIMEOUT = { enter: 220, exit: 140 }
-const panelEnterSx = {
-  '@keyframes mvpPanelIn': {
-    from: { transform: 'translateY(-8px)' },
-    to: { transform: 'none' },
+// Inset so focus rings inside a panel are not cut off by the drawer's clipping.
+const PANEL_INSET = 8
+const panelSx = {
+  position: 'absolute',
+  top: 0,
+  left: PANEL_INSET,
+  right: PANEL_INSET,
+  display: 'flow-root',
+} as const
+const pressSx = {
+  '& button': {
+    transition:
+      'transform 320ms cubic-bezier(0.2, 0, 0, 1), background-color 120ms, color 120ms',
   },
-  animation: `mvpPanelIn ${PANEL_TIMEOUT.enter}ms cubic-bezier(0.2, 0, 0, 1)`,
+  '& button:active': {
+    transform: 'scale(0.955)',
+    transitionDuration: '90ms, 120ms, 120ms',
+  },
+  '@media (prefers-reduced-motion: reduce)': {
+    '& button:active': { transform: 'none' },
+  },
 }
 const SITE_REFRESH_MS = 60_000
 const DELAY_RETRY_MS = 3_000
@@ -134,7 +150,7 @@ const median = (values: number[]) => {
 const UPDATE_NOTICE_KEY = 'openn.update-notice-version'
 
 const MvpHomePage = () => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const { profiles } = useProfiles()
   const { refreshAll } = useAppRefreshers()
@@ -146,6 +162,8 @@ const MvpHomePage = () => {
   } = useMvpConnected()
   const health = useConnectionUnhealthy()
   const healthEpoch = health.epoch
+  const settlingRef = useRef(health.settling)
+  settlingRef.current = health.settling
   const { verge } = useVerge()
   const aiEnabled = verge?.enable_ai_check !== false
   const needsDisconnect = systemProxyEnabled || Boolean(verge?.enable_tun_mode)
@@ -209,7 +227,8 @@ const MvpHomePage = () => {
       (reading.samples.length === 0 &&
         (listedState === 'timeout' || listedState === 'error'))
     : listedState === 'timeout' || listedState === 'error'
-  const unhealthy = (health.unhealthy || nodeSilent) && indicator
+  const unhealthy =
+    (health.unhealthy || (nodeSilent && !health.settling)) && indicator
   // Until the backend has a verdict on the chosen node, the routing pill shows it is checking.
   // While the main node is down, AI node results are not counted, so its last verdict is stale.
   const routingState = unhealthy
@@ -230,6 +249,9 @@ const MvpHomePage = () => {
   const mixedPort = useDisplayedMixedPort()
   // The site list and the AI details open under the same row, so only one shows at a time.
   const [openPanel, setOpenPanel] = useState<'sites' | 'ai' | null>(null)
+  const { clipRef, edgeRef } = usePanelDrawer(
+    openPanel === 'ai' && !aiEnabled ? null : openPanel,
+  )
   const togglePanel = (panel: 'sites' | 'ai') =>
     setOpenPanel((open) => (open === panel ? null : panel))
 
@@ -303,7 +325,9 @@ const MvpHomePage = () => {
       setDelayReading(next)
       timer = setTimeout(
         () => void probe(),
-        next.failures === 1 ? DELAY_RETRY_MS : DELAY_REFRESH_MS,
+        next.failures === 1 || (next.failures > 0 && settlingRef.current)
+          ? DELAY_RETRY_MS
+          : DELAY_REFRESH_MS,
       )
     }
     void probe()
@@ -566,6 +590,13 @@ const MvpHomePage = () => {
   }
   const openNodes = () => goToNodes()
 
+  const siteResults = siteCheck?.key === speedKey ? siteCheck.results : null
+  const siteIssue =
+    siteResults !== null &&
+    MVP_SITES.some((site) => siteResults[site.id] !== 'ok')
+  // The panel closes with its pill, or it would reopen by itself on the next failure.
+  if (openPanel === 'sites' && !siteIssue) setOpenPanel(null)
+
   useMvpShortcuts([
     {
       key: ' ',
@@ -593,7 +624,7 @@ const MvpHomePage = () => {
       key: 's',
       allowInControl: true,
       onPress: () => {
-        if (indicator && current) togglePanel('sites')
+        if (indicator && current && siteIssue) togglePanel('sites')
       },
     },
     {
@@ -695,7 +726,6 @@ const MvpHomePage = () => {
         ? median(reading.samples)
         : -2
 
-  const siteResults = siteCheck?.key === speedKey ? siteCheck.results : null
   const sitesDown = MVP_SITES.filter(
     (site) => siteResults?.[site.id] === 'down',
   )
@@ -706,29 +736,20 @@ const MvpHomePage = () => {
   const siteName = (site: (typeof MVP_SITES)[number]) =>
     site.name ?? t('mvp.home.sites.baidu')
   // Red is kept for a node that reaches nothing abroad; a site or two failing is yellow.
-  const siteColor = !siteResults
-    ? 'text.secondary'
-    : MVP_SITES.every(
-          (site) => 'domestic' in site || siteResults[site.id] === 'down',
-        )
-      ? 'error.main'
-      : MVP_SITES.some((site) => siteResults[site.id] !== 'ok')
-        ? 'warning.main'
-        : 'success.main'
-  const siteHint = !siteResults
-    ? t('mvp.home.checking')
-    : siteColor === 'error.main'
-      ? t('mvp.home.sites.foreignDownHint')
-      : siteColor === 'warning.main'
-        ? t('mvp.home.sites.partialHint', {
-            list: MVP_SITES.filter((site) => siteResults[site.id] !== 'ok')
-              .map(
-                (site) =>
-                  `${siteName(site)} ${t(`mvp.home.sites.status.${siteResults[site.id]}`)}`,
-              )
-              .join(t('mvp.home.sites.separator')),
-          })
-        : t('mvp.home.sites.allOkHint')
+  const allForeignDown = MVP_SITES.every(
+    (site) => 'domestic' in site || siteResults?.[site.id] === 'down',
+  )
+  const siteHint = allForeignDown
+    ? t('mvp.home.sites.foreignDownHint')
+    : t('mvp.home.sites.partialHint', {
+        list: MVP_SITES.filter((site) => siteResults?.[site.id] !== 'ok')
+          .map(
+            (site) =>
+              `${siteName(site)} ${t(`mvp.home.sites.status.${siteResults?.[site.id] ?? 'checking'}`)}`,
+          )
+          .join(t('mvp.home.sites.separator')),
+      })
+  const traffic = getTrafficUsage(currentProfile)
   const aiResult = aiCheck?.key === speedKey ? aiCheck.result : null
   const delayState = classifyDelay(currentDelay, timeout)
   const chevron = (open: boolean) => (
@@ -737,8 +758,13 @@ const MvpHomePage = () => {
       size={15}
       sx={{
         mr: -0.5,
-        transition: 'transform 200ms',
-        transform: open ? 'rotate(180deg)' : 'none',
+        // Flips through flat instead of spinning; the stroke keeps its weight on the way.
+        '& path': {
+          vectorEffect: 'non-scaling-stroke',
+          transformOrigin: '12px 12px',
+          transition: 'transform 340ms cubic-bezier(0.3, 0, 0.1, 1)',
+          transform: open ? 'scaleY(-1)' : 'none',
+        },
       }}
     />
   )
@@ -788,8 +814,9 @@ const MvpHomePage = () => {
   return (
     <MvpPage
       title="Openn"
+      autoHideScrollbar
       trailing={
-        <Box sx={{ display: 'flex', gap: 0.5 }}>
+        <Box sx={{ display: 'flex', gap: 0.5, ...pressSx }}>
           {addButton}
           {checkButton}
           {settingsButton}
@@ -806,7 +833,7 @@ const MvpHomePage = () => {
           if (picked) aiNode.choose(picked)
         }}
       />
-      <Stack spacing={5} sx={{ pt: { xs: 5, sm: 8 } }}>
+      <Stack spacing={5} sx={{ pt: { xs: 5, sm: 8 }, ...pressSx }}>
         <Stack spacing={2} sx={{ alignItems: 'center' }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Box
@@ -903,9 +930,9 @@ const MvpHomePage = () => {
 
         <Box
           sx={{
+            position: 'relative',
             py: 3,
             borderTop: 1,
-            borderBottom: 1,
             borderColor: 'divider',
           }}
         >
@@ -941,23 +968,26 @@ const MvpHomePage = () => {
                   )}
                   {indicator && !unhealthy && (
                     <>
-                      <Tooltip
-                        title={
-                          <MvpShortcutHint label={siteHint} shortcut="S" />
-                        }
-                      >
-                        <MvpStatusPill
-                          aria-keyshortcuts="S"
-                          color={siteColor}
-                          loading={!siteResults}
-                          aria-expanded={openPanel === 'sites'}
-                          aria-controls="mvp-site-list"
-                          onClick={() => togglePanel('sites')}
-                          endIcon={chevron(openPanel === 'sites')}
+                      {siteIssue && (
+                        <Tooltip
+                          title={
+                            <MvpShortcutHint label={siteHint} shortcut="S" />
+                          }
                         >
-                          {t('mvp.home.tags.sites')}
-                        </MvpStatusPill>
-                      </Tooltip>
+                          <MvpStatusPill
+                            aria-keyshortcuts="S"
+                            color={
+                              allForeignDown ? 'error.main' : 'warning.main'
+                            }
+                            aria-expanded={openPanel === 'sites'}
+                            aria-controls="mvp-site-list"
+                            onClick={() => togglePanel('sites')}
+                            endIcon={chevron(openPanel === 'sites')}
+                          >
+                            {t('mvp.home.tags.sites')}
+                          </MvpStatusPill>
+                        </Tooltip>
+                      )}
                       {aiEnabled && (
                         <Tooltip
                           title={
@@ -992,6 +1022,9 @@ const MvpHomePage = () => {
                   )}
                   {aiNode.enabled && (
                     <Tooltip
+                      open={routingTipOpen}
+                      // Moving diagonally to the button leaves the pill before reaching the tooltip.
+                      leaveDelay={300}
                       onOpen={() => setRoutingTipOpen(true)}
                       onClose={() => setRoutingTipOpen(false)}
                       slotProps={{
@@ -1031,7 +1064,10 @@ const MvpHomePage = () => {
                           <Box
                             component="button"
                             type="button"
-                            onClick={() => navigate('/settings')}
+                            onClick={() => {
+                              setRoutingTipOpen(false)
+                              setAiPickerOpen(true)
+                            }}
                             sx={{
                               flexShrink: 0,
                               px: 1,
@@ -1165,104 +1201,175 @@ const MvpHomePage = () => {
             </Tooltip>
           </Box>
           {indicator && current && !unhealthy && (
-            // Both panels share one grid cell, so switching cross-fades in place. They slide and fade
-            // instead of animating height, which relaid the whole glass window every frame.
-            <Box sx={{ display: 'grid', '& > *': { gridArea: '1 / 1' } }}>
-              <Fade
-                in={openPanel === 'sites'}
-                timeout={PANEL_TIMEOUT}
-                unmountOnExit
+            <Box sx={{ position: 'relative' }}>
+              <Box
+                ref={clipRef}
+                sx={{
+                  position: 'absolute',
+                  top: 0,
+                  left: -PANEL_INSET,
+                  right: -PANEL_INSET,
+                  overflow: 'hidden',
+                  visibility: 'hidden',
+                }}
               >
-                <Box id="mvp-site-list" sx={panelEnterSx}>
+                <Box
+                  sx={{
+                    position: 'relative',
+                    height: '100%',
+                    overflow: 'hidden',
+                  }}
+                >
                   <Box
-                    sx={{
-                      mt: 2,
-                      px: 1.75,
-                      py: 0.75,
-                      borderRadius: 2.5,
-                      bgcolor: 'background.paper',
-                      border: 1,
-                      borderColor: 'divider',
-                    }}
+                    id="mvp-site-list"
+                    data-panel="sites"
+                    inert={openPanel !== 'sites'}
+                    sx={panelSx}
                   >
-                    {MVP_SITES.map((site) => {
-                      const status = siteResults?.[site.id]
-                      const statusLabel = t(
-                        `mvp.home.sites.status.${status ?? 'checking'}`,
-                      )
-                      return (
-                        <Box
-                          key={site.id}
-                          sx={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 1.25,
-                            py: 0.875,
-                            fontSize: 14,
-                          }}
-                        >
-                          <Box sx={{ flex: 1, minWidth: 0 }}>
-                            {site.name ?? t('mvp.home.sites.baidu')}
-                          </Box>
-                          <Tooltip title={statusLabel}>
-                            <Box
-                              component="span"
-                              role="img"
-                              aria-label={statusLabel}
-                              sx={{
-                                display: 'flex',
-                                flexShrink: 0,
-                                cursor: 'help',
-                                color: !status
-                                  ? 'text.disabled'
-                                  : status === 'down' || status === 'blocked'
-                                    ? 'error.main'
-                                    : 'success.main',
-                              }}
-                            >
-                              {!status ? (
-                                <MinusIcon size={18} aria-hidden />
-                              ) : status === 'down' || status === 'blocked' ? (
-                                <XIcon size={18} aria-hidden />
-                              ) : (
-                                <CheckIcon size={18} aria-hidden />
-                              )}
+                    <Box
+                      sx={{
+                        mt: 2,
+                        px: 1.75,
+                        py: 0.75,
+                        borderRadius: 2.5,
+                        bgcolor: 'background.paper',
+                        border: 1,
+                        borderColor: 'divider',
+                      }}
+                    >
+                      {MVP_SITES.map((site) => {
+                        const status = siteResults?.[site.id]
+                        const statusLabel = t(
+                          `mvp.home.sites.status.${status ?? 'checking'}`,
+                        )
+                        return (
+                          <Box
+                            key={site.id}
+                            sx={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 1.25,
+                              py: 0.875,
+                              fontSize: 14,
+                            }}
+                          >
+                            <Box sx={{ flex: 1, minWidth: 0 }}>
+                              {site.name ?? t('mvp.home.sites.baidu')}
                             </Box>
-                          </Tooltip>
-                        </Box>
-                      )
-                    })}
-                    {foreignSitesDown && (
-                      <MvpBanner severity="info" sx={{ my: 0.75 }}>
-                        {t('mvp.home.sites.foreignDownHint')}
-                      </MvpBanner>
-                    )}
+                            <Tooltip title={statusLabel}>
+                              <Box
+                                component="span"
+                                role="img"
+                                aria-label={statusLabel}
+                                sx={{
+                                  display: 'flex',
+                                  flexShrink: 0,
+                                  cursor: 'help',
+                                  color: !status
+                                    ? 'text.disabled'
+                                    : status === 'down' || status === 'blocked'
+                                      ? 'error.main'
+                                      : 'success.main',
+                                }}
+                              >
+                                {!status ? (
+                                  <MinusIcon size={18} aria-hidden />
+                                ) : status === 'down' ||
+                                  status === 'blocked' ? (
+                                  <XIcon size={18} aria-hidden />
+                                ) : (
+                                  <CheckIcon size={18} aria-hidden />
+                                )}
+                              </Box>
+                            </Tooltip>
+                          </Box>
+                        )
+                      })}
+                      {foreignSitesDown && (
+                        <MvpBanner severity="info" sx={{ my: 0.75 }}>
+                          {t('mvp.home.sites.foreignDownHint')}
+                        </MvpBanner>
+                      )}
+                    </Box>
                   </Box>
+                  {aiEnabled && (
+                    <Box
+                      id="mvp-ai-panel"
+                      data-panel="ai"
+                      inert={openPanel !== 'ai'}
+                      sx={panelSx}
+                    >
+                      <Box
+                        sx={{
+                          mt: 2,
+                          px: 1.75,
+                          py: 1.5,
+                          borderRadius: 2.5,
+                          bgcolor: 'background.paper',
+                          border: 1,
+                          borderColor: 'divider',
+                        }}
+                      >
+                        <MvpAiPanel
+                          result={aiResult}
+                          onChangeNode={openNodes}
+                        />
+                      </Box>
+                    </Box>
+                  )}
                 </Box>
-              </Fade>
-              <Fade
-                in={aiEnabled && openPanel === 'ai'}
-                timeout={PANEL_TIMEOUT}
-                unmountOnExit
-              >
-                <Box id="mvp-ai-panel" sx={panelEnterSx}>
-                  <Box
-                    sx={{
-                      mt: 2,
-                      px: 1.75,
-                      py: 1.5,
-                      borderRadius: 2.5,
-                      bgcolor: 'background.paper',
-                      border: 1,
-                      borderColor: 'divider',
-                    }}
-                  >
-                    <MvpAiPanel result={aiResult} onChangeNode={openNodes} />
-                  </Box>
-                </Box>
-              </Fade>
+              </Box>
             </Box>
           )}
+          <Box
+            ref={edgeRef}
+            sx={{
+              position: 'absolute',
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: '1px',
+              bgcolor: 'divider',
+            }}
+          >
+            {traffic && (
+              <Tooltip
+                title={t('mvp.usage.left', {
+                  remaining: formatTrafficAmount(
+                    traffic.remaining,
+                    i18n.language,
+                  ),
+                  total: formatTrafficAmount(traffic.total, i18n.language),
+                })}
+              >
+                {/* The line is too thin to hover, so its hit area extends 8px either side. */}
+                <Box
+                  role="img"
+                  sx={{
+                    position: 'absolute',
+                    left: 0,
+                    right: 0,
+                    bottom: -8,
+                    height: 17,
+                    cursor: 'help',
+                    '&::before': {
+                      content: '""',
+                      position: 'absolute',
+                      left: 0,
+                      top: 7,
+                      height: 2,
+                      borderRadius: 1,
+                      width: `${(traffic.remaining / traffic.total) * 100}%`,
+                      bgcolor: traffic.low ? 'warning.main' : 'text.primary',
+                      opacity: traffic.low ? 1 : 0.62,
+                      transition: 'opacity 150ms, width 400ms ease-out',
+                    },
+                    '&:hover::before': { opacity: 1 },
+                  }}
+                />
+              </Tooltip>
+            )}
+          </Box>
         </Box>
       </Stack>
       <BaseDialog

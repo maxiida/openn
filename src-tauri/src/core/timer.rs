@@ -1,5 +1,6 @@
 use crate::{
     config::{Config, PrfItem},
+    constants::profile::MIN_UPDATE_INTERVAL,
     feat,
     process::AsyncHandler,
     singleton,
@@ -155,10 +156,7 @@ impl Timer {
         let cur_timestamp = chrono::Local::now().timestamp();
         if let Some(items) = Config::profiles().await.data_arc().items.as_ref() {
             for item in items.iter() {
-                if let Some(option) = item.option.as_ref()
-                    && option.allow_auto_update.unwrap_or(true)
-                    && let Some(interval) = option.update_interval
-                    && interval > 0
+                if let Some(interval) = Self::auto_update_minutes(item)
                     && let Some(uid) = item.uid.as_ref()
                     && let Some(updated) = item.updated
                     && cur_timestamp - (updated as i64) >= (interval as i64) * 60
@@ -211,16 +209,25 @@ impl Timer {
         HashMap::new()
     }
 
+    /// Subscriptions whose provider names no interval refresh daily, so their traffic stays current.
+    fn auto_update_minutes(item: &PrfItem) -> Option<u64> {
+        let option = item.option.as_ref();
+        if !option.and_then(|o| o.allow_auto_update).unwrap_or(true) {
+            return None;
+        }
+        let is_remote = item.itype.as_deref() == Some("remote");
+        option
+            .and_then(|o| o.update_interval)
+            .or_else(|| is_remote.then_some(MIN_UPDATE_INTERVAL))
+            .filter(|interval| *interval > 0)
+    }
+
     fn gen_map_from_items(items: &[PrfItem]) -> HashMap<String, TaskSchedule> {
         let now = chrono::Local::now().timestamp();
         let mut new_map = HashMap::new();
 
         for item in items {
-            if let Some(option) = item.option.as_ref()
-                && let (Some(interval), Some(uid)) = (option.update_interval, &item.uid)
-                && option.allow_auto_update.unwrap_or(true)
-                && interval > 0
-            {
+            if let (Some(interval), Some(uid)) = (Self::auto_update_minutes(item), &item.uid) {
                 new_map.insert(uid.clone(), TaskSchedule::new(interval, item.updated, now));
             }
         }
@@ -541,7 +548,7 @@ mod tests {
     }
 
     #[test]
-    fn timer_map_only_contains_enabled_profiles_with_positive_intervals() {
+    fn timer_map_skips_disabled_profiles_and_defaults_to_daily() {
         let items = vec![
             remote_profile("enabled", Some(true), Some(30)),
             remote_profile("disabled", Some(false), Some(30)),
@@ -552,7 +559,8 @@ mod tests {
 
         let map = Timer::gen_map_from_items(&items);
 
-        assert_eq!(map.len(), 2);
+        assert_eq!(map.len(), 3);
+        assert_eq!(map.get("missing-interval").map(|s| s.interval_minutes), Some(1440));
         assert_eq!(map.get("enabled").map(|s| s.interval_minutes), Some(30));
         assert_eq!(map.get("missing-flag").map(|s| s.interval_minutes), Some(30));
     }

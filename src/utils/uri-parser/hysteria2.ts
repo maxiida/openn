@@ -1,12 +1,16 @@
 import {
   decodeAndTrim,
   parseBoolOrPresence,
+  parseInsecure,
   parsePortOrDefault,
   parseQueryStringNormalized,
   parseUrlLike,
   safeDecodeURIComponent,
   stripUriScheme,
 } from './helpers'
+
+// Port hopping puts a list or range where the port goes, e.g. `host:443,20000-30000`.
+const PORT_LIST_RE = /^([^?#]*@[^?#/]*?):(\d+)([,-][\d,-]+)(?=[/?#]|$)/
 
 export function URI_Hysteria2(line: string): IProxyHysteria2Config {
   const afterScheme = stripUriScheme(
@@ -17,13 +21,14 @@ export function URI_Hysteria2(line: string): IProxyHysteria2Config {
   if (!afterScheme) {
     throw new Error('Invalid hysteria2 uri')
   }
+  const portList = PORT_LIST_RE.exec(afterScheme)
   const {
     auth: passwordRaw,
     host: server,
     port,
     query: addons,
     fragment: nameRaw,
-  } = parseUrlLike(afterScheme, {
+  } = parseUrlLike(afterScheme.replace(PORT_LIST_RE, '$1:$2'), {
     requireAuth: true,
     errorMessage: 'Invalid hysteria2 uri',
   })
@@ -52,11 +57,11 @@ export function URI_Hysteria2(line: string): IProxyHysteria2Config {
     proxy.obfs = params.obfs
   }
 
-  proxy.ports = params.mport
+  proxy.ports =
+    params.mport ?? (portList ? portList[2] + portList[3] : undefined)
   proxy['obfs-password'] = params['obfs-password']
-  if (Object.prototype.hasOwnProperty.call(params, 'insecure')) {
-    proxy['skip-cert-verify'] = parseBoolOrPresence(params.insecure)
-  }
+  const insecure = parseInsecure(params)
+  if (insecure !== undefined) proxy['skip-cert-verify'] = insecure
   if (Object.prototype.hasOwnProperty.call(params, 'fastopen')) {
     proxy.tfo = parseBoolOrPresence(params.fastopen)
   }

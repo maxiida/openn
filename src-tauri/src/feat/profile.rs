@@ -1,7 +1,11 @@
 use crate::{
-    config::{Config, PrfItem, PrfOption, profiles::profiles_update_item_safe},
+    config::{Config, PrfExtra, PrfItem, PrfOption, profiles::profiles_update_item_safe},
     core::{CoreManager, handle, validate::ValidationOutcome},
-    utils::help::{mask_err, mask_url},
+    utils::{
+        help::{mask_err, mask_url},
+        notification::{NotificationEvent, needs_system_notification, notify_event},
+        window_manager::WindowManager,
+    },
 };
 use anyhow::{Result, bail};
 use clash_verge_logging::{Type, logging, logging_error};
@@ -121,10 +125,42 @@ async fn perform_profile_update(
     bail!(last_err)
 }
 
+/// Below one part in this many left, traffic counts as low; the pages use the same share.
+const LOW_TRAFFIC_SHARE: u64 = 10;
+
+/// The used percentage when a refresh is the first to find traffic low in this traffic cycle.
+/// Providers report no cycle, so usage going down marks a new one.
+fn newly_low_traffic(before: Option<PrfExtra>, after: Option<PrfExtra>) -> Option<u64> {
+    let used = |extra: PrfExtra| extra.upload.saturating_add(extra.download);
+    let is_low =
+        |extra: PrfExtra| extra.total > 0 && extra.total.saturating_sub(used(extra)) < extra.total / LOW_TRAFFIC_SHARE;
+
+    let after = after.filter(|extra| is_low(*extra))?;
+    if before.is_some_and(|before| is_low(before) && used(before) <= used(after)) {
+        return None;
+    }
+    Some((u128::from(used(after)) * 100 / u128::from(after.total)).min(100) as u64)
+}
+
+async fn profile_extra(uid: &String) -> Option<PrfExtra> {
+    let profiles = Config::profiles().await;
+    profiles.latest_arc().get_item(uid).ok().and_then(|item| item.extra)
+}
+
+async fn warn_low_traffic(percent: u64) {
+    let percent = percent.to_string();
+    if needs_system_notification(WindowManager::get_main_window_state()) {
+        notify_event(NotificationEvent::LowTraffic { percent: &percent }).await;
+    } else {
+        handle::Handle::notice_message("low_traffic", percent);
+    }
+}
+
 #[tracing::instrument(skip_all, level = "info", fields(uid = %uid, manual = is_mannual_trigger))]
 pub async fn update_profile(uid: &String, option: Option<&PrfOption>, is_mannual_trigger: bool) -> Result<()> {
     let url_opt = should_update_profile(uid, is_mannual_trigger).await?;
 
+    let extra_before = profile_extra(uid).await;
     let profile_persisted = match url_opt {
         Some((url, opt)) => {
             perform_profile_update(uid, &url, opt.as_ref(), option, is_mannual_trigger).await?;
@@ -134,6 +170,12 @@ pub async fn update_profile(uid: &String, option: Option<&PrfOption>, is_mannual
     };
     let profiles = Config::profiles().await;
     let is_current = profiles.latest_arc().current.as_ref() == Some(uid);
+    if profile_persisted
+        && is_current
+        && let Some(percent) = newly_low_traffic(extra_before, profile_extra(uid).await)
+    {
+        warn_low_traffic(percent).await;
+    }
     let should_refresh = is_current || (!profile_persisted && is_mannual_trigger);
 
     if should_refresh {
@@ -174,4 +216,29 @@ pub async fn enhance_profiles() -> Result<ValidationOutcome> {
         logging_error!(Type::Config, Config::sync_dns_override().await);
     }
     Ok(outcome)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PrfExtra, newly_low_traffic};
+
+    #[test]
+    fn low_traffic_warns_once_per_cycle() {
+        let used = |download| {
+            Some(PrfExtra {
+                upload: 0,
+                download,
+                total: 100,
+                expire: 0,
+            })
+        };
+
+        assert_eq!(newly_low_traffic(used(80), used(90)), None);
+        assert_eq!(newly_low_traffic(used(90), used(92)), Some(92));
+        assert_eq!(newly_low_traffic(used(92), used(97)), None);
+        assert_eq!(newly_low_traffic(used(97), used(5)), None);
+        assert_eq!(newly_low_traffic(used(97), used(93)), Some(93));
+        assert_eq!(newly_low_traffic(used(80), used(120)), Some(100));
+        assert_eq!(newly_low_traffic(used(80), None), None);
+    }
 }

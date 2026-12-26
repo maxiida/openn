@@ -1,4 +1,8 @@
-use crate::{process::AsyncHandler, utils::dirs};
+use crate::{
+    core::{CoreManager, manager::RunningMode, service},
+    process::AsyncHandler,
+    utils::dirs,
+};
 use anyhow::{Result, anyhow};
 use clash_verge_logging::{Type, logging};
 use parking_lot::RwLock;
@@ -22,6 +26,19 @@ pub async fn export_logs(app_handle: &AppHandle) -> Result<PathBuf> {
     let system_info = app_handle.state::<RwLock<Platform>>().read().to_string();
     let logs_dir = dirs::app_logs_dir()?;
     let service_logs_dir = dirs::service_logs_root_dir()?;
+    // The service keeps the core log in a root-only folder, so it has to be asked for.
+    let core_log = match *CoreManager::global().get_running_mode() {
+        RunningMode::Service => Some(
+            service::get_clash_log_snapshot_by_service()
+                .await
+                .unwrap_or_else(|err| {
+                    logging!(warn, Type::Service, "failed to export the core log: {err:#}");
+                    format!("Core log unavailable: {err:#}\n")
+                }),
+        ),
+        RunningMode::Sidecar => None,
+        RunningMode::NotRunning => Some("Core log unavailable: the core was not running during the export.\n".into()),
+    };
 
     let path = zip_path.clone();
     AsyncHandler::spawn_blocking(move || -> Result<()> {
@@ -29,6 +46,10 @@ pub async fn export_logs(app_handle: &AppHandle) -> Result<PathBuf> {
         let options = SimpleFileOptions::default();
         zip.start_file("system-info.txt", options)?;
         zip.write_all(system_info.as_bytes())?;
+        if let Some(core_log) = core_log {
+            zip.start_file("core.log", options)?;
+            zip.write_all(core_log.as_bytes())?;
+        }
         add_dir(&mut zip, &logs_dir, "logs", options)?;
         // Off macOS the service writes into the app logs folder.
         if service_logs_dir != logs_dir {

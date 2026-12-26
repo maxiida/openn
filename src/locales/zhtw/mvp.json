@@ -6,7 +6,7 @@
     "close": "Close",
     "scanQr": "Scan QR Code",
     "testing": "Testing…",
-    "invalidLink": "This link isn't valid",
+    "invalidLink": "This link isn't valid or isn't supported",
     "invalidQr": "This QR code isn't valid or isn't supported"
   },
   "home": {
@@ -37,7 +37,7 @@
     },
     "aiNodeBanner": {
       "down": "AI node is down",
-      "missing": "AI node is gone, using main node",
+      "missing": "AI node is no longer in your subscription, using main node",
       "change": "Change",
       "choose": "Choose",
       "useMain": "Use main node"
@@ -58,7 +58,6 @@
       "baidu": "Baidu",
       "domestic": "China",
       "foreignDownHint": "No sites outside China load. Try another node.",
-      "allOkHint": "Google, YouTube and other common sites all load",
       "partialHint": "{{list}}; the rest load",
       "separator": ", ",
       "status": {
@@ -121,14 +120,14 @@
     "setup": {
       "title": "One-time permission needed",
       "body": "Openn needs to install a background component, and your computer will ask for your password. You only need to do this once. After that, just click Connect.",
-      "vpnHint": "If another VPN such as Shadowrocket is running, quit it first.",
-      "confirm": "Allow and Connect"
+      "vpnHint": "If another VPN is running, quit it first.",
+      "confirm": "Allow and connect"
     },
     "notices": {
       "activateFailed": "Couldn't apply the subscription. Try again later",
       "speedTestFailed": "Speed test failed. Try again later",
-      "importSuccess": "Subscription imported",
-      "importFailed": "Couldn't import the subscription",
+      "importSuccess": "Imported",
+      "importFailed": "Couldn't import. Check the link.",
       "qrImportSuccess": "QR code imported",
       "disconnectFailed": "Couldn't disconnect. Try again",
       "setupIncomplete": "Permission wasn't granted. Click Connect again",
@@ -150,12 +149,15 @@
       "check": "Check AI",
       "checking": "Checking which nodes suit AI",
       "failed": "Couldn't start the AI check. Try again later.",
+      "noResult": "No results this time. Try again later.",
       "tag": {
         "good": "Good for AI",
         "limited": "AI limited",
         "risky": "Not for AI",
         "unsupported": "No AI here",
-        "available": "AI works"
+        "available": "AI works",
+        "unreachable": "Can't connect",
+        "unknown": "No result"
       }
     },
     "notices": {
@@ -166,14 +168,16 @@
     "total": "/ {{total}}",
     "expiresOn": "Expires {{date}}",
     "expiresIn": "Expires in {{count}}d · {{date}}",
-    "expired": "Expired {{date}}"
+    "expired": "Expired {{date}}",
+    "left": "{{remaining}} of {{total}} left",
+    "lowNotice": "Running low on data: {{percent}}% used"
   },
   "subscriptions": {
     "label": "Subscription",
     "manage": "Manage",
     "collapse": "Hide",
-    "placeholder": "Paste a new subscription link",
-    "inputLabel": "New subscription link",
+    "placeholder": "Paste a subscription or server link",
+    "inputLabel": "New subscription or server link",
     "add": "Add",
     "update": "Update subscription",
     "delete": "Delete subscription",
@@ -192,7 +196,7 @@
     },
     "notices": {
       "added": "Subscription added and in use",
-      "addFailed": "Couldn't add the subscription",
+      "addFailed": "Couldn't add it. Check the link.",
       "switched": "Subscription switched",
       "switchFailed": "Couldn't switch subscriptions",
       "updated": "Subscription updated",
@@ -267,7 +271,7 @@
     "title": "Settings",
     "general": "General",
     "help": "說明",
-    "onboarding": "Getting Started Guide",
+    "onboarding": "Getting started guide",
     "autoLaunch": {
       "label": "Open at login",
       "hint": "Runs in the background after you log in, without opening a window",
@@ -290,7 +294,7 @@
       "node": "AI node",
       "choose": "Choose a node",
       "noResponse": "No response",
-      "pickerTitle": "Choose AI Node",
+      "pickerTitle": "Choose AI node",
       "pickerHint": "Pick a node tagged “Good for AI” and try not to switch it often."
     },
     "appearance": {
@@ -344,18 +348,18 @@
       "label": "Uninstall Openn",
       "body": "Openn will remove its background component and quit. macOS will ask for your password. Then drag Openn from Applications to the Trash.",
       "confirm": "Uninstall and quit",
-      "failed": "Uninstall did not finish. Please try again."
+      "failed": "Uninstall didn't finish. Try again"
     }
   },
   "check": {
-    "title": "Network Check",
+    "title": "Network check",
     "tabs": {
       "checkup": "Checkup",
       "speed": "Speed"
     },
     "steps": {
       "device": "This computer",
-      "network": "Your internet",
+      "network": "Current network",
       "subscription": "Subscription",
       "node": "Node",
       "sites": "Popular sites"
@@ -401,8 +405,8 @@
         "desc": "Every step from your computer to the sites is working"
       },
       "foreignTunnel": {
-        "title": "Another VPN is using the network",
-        "desc": "Two VPNs can't run at once. Quit Shadowrocket or the other VPN, then check again"
+        "title": "Another VPN is running",
+        "desc": "Two VPNs can't run at once. Quit the other VPN, then check again"
       },
       "foreignSystemProxy": {
         "title": "Another app took the system proxy",
@@ -413,16 +417,16 @@
         "desc": "Some apps may not connect. Restarting your computer clears them"
       },
       "offline": {
-        "title": "Your internet is down",
+        "title": "You're offline",
         "desc": "Sites in China won't load either, so it isn't Openn. Check your Wi‑Fi or restart your router"
       },
       "quotaUsedUp": {
         "title": "Your subscription's data is used up",
-        "desc": "Openn is fine. Renew or wait for next month's reset to keep going"
+        "desc": "Renew or wait for your data to reset, to keep going"
       },
       "expired": {
         "title": "Your subscription expired",
-        "desc": "Openn is fine. Renew, then update the subscription"
+        "desc": "Renew, then update the subscription to keep going"
       },
       "disconnected": {
         "title": "Openn isn't connected",
@@ -430,11 +434,11 @@
       },
       "nodeDown": {
         "title": "Node {{name}} isn't responding",
-        "desc": "This node is down right now, and it isn't your fault. Switch to another node to keep going"
+        "desc": "This node is down right now. Switch to another node to keep going"
       },
       "sitesDown": {
         "title": "{{sites}} won't load on this node",
-        "desc": "Other sites work, only {{sites}} won't load. Switch to a node that supports {{sites}}"
+        "desc": "Other sites work. Try another node"
       },
       "foreignDown": {
         "title": "This node can't reach sites outside China",
@@ -460,7 +464,7 @@
   "speedTest": {
     "modes": {
       "node": "Through node",
-      "direct": "Broadband only",
+      "direct": "Current network",
       "both": "Compare"
     },
     "idle": {
@@ -469,35 +473,38 @@
     },
     "what": {
       "node": "Tests your speed through {{name}}",
-      "direct": "Tests your broadband itself, without the node",
-      "both": "Tests broadband, then the node, to see which one is slow"
+      "direct": "Tests your current network itself, without the node",
+      "both": "Tests your current network, then the node, to see which one is slow"
     },
     "cost": {
       "node": "About 5 seconds · uses up to {{mb}} MB of data",
       "direct": "About 5 seconds · uses a server in China, no subscription data",
-      "both": "About 10 seconds · uses up to {{mb}} MB of subscription data"
+      "both": "About 10–15 seconds · uses up to {{mb}} MB of subscription data"
     },
     "running": {
       "title": "Testing…",
       "latency": "Testing latency…",
       "download": "Testing download…",
-      "directStep": "Step 1: testing your broadband…",
-      "nodeStep": "Step 2: testing through {{name}}…"
+      "directStep": "Step 1: testing your current network…",
+      "nodeStep": "Step 2: testing through {{name}}…",
+      "retestStep": "Step 3: checking your current network again…"
     },
     "result": {
       "node": "Speed: {{tier}}",
-      "direct": "Broadband: {{tier}}",
+      "direct": "Current network: {{tier}}",
       "slow": "Switching nodes should speed it up"
     },
     "compare": {
       "slowTitle": "The node is slowing you down",
-      "slowDesc": "Your broadband does {{direct}} Mbps, but only {{node}} Mbps through {{name}}. Switching nodes should speed it up",
-      "okDesc": "Your broadband does {{direct}} Mbps, and {{node}} Mbps through the node. Going through a proxy is normally a bit slower",
-      "evenDesc": "Your broadband does {{direct}} Mbps, and {{node}} Mbps through the node. The node isn't slowing you down",
-      "broadband": "Your broadband",
+      "slowDesc": "Your current network does {{direct}} Mbps, but only {{node}} Mbps through {{name}}. Switching nodes should speed it up",
+      "okDesc": "Your current network does {{direct}} Mbps, and {{node}} Mbps through the node. Going through a proxy is normally a bit slower",
+      "evenDesc": "Your current network does {{direct}} Mbps, and {{node}} Mbps through the node. The node isn't slowing you down",
+      "atLeastDesc": "Your current network does at least {{node}} Mbps. The node isn't slowing you down",
+      "atLeast": "At least {{value}}",
+      "broadband": "Current network",
       "viaNode": "Through {{name}}",
       "ringLabel": "through node",
-      "latencyValue": "Broadband {{direct}} ms · node {{node}} ms"
+      "latencyValue": "Current network {{direct}} ms · node {{node}} ms"
     },
     "metrics": {
       "download": "Download",
@@ -526,11 +533,11 @@
     },
     "subscription": {
       "title": "Add a Subscription",
-      "subtitle": "Paste the link your provider gave you. Servers are imported automatically.",
-      "label": "Subscription link",
+      "subtitle": "Paste the subscription or server link your provider gave you. It’s imported automatically.",
+      "label": "Subscription or server link",
       "import": "Import",
-      "invalid": "This doesn’t look like a subscription link. Check that it was copied in full.",
-      "clipboard": "Subscription link found on your clipboard",
+      "invalid": "This link isn’t valid or isn’t supported. Check that it was copied in full.",
+      "clipboard": "Found a link on your clipboard you can import",
       "useClipboard": "Use",
       "change": "Use a different link",
       "nodes": "{{count}} servers"

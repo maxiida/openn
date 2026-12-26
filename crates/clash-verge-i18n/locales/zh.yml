@@ -9,12 +9,15 @@ notifications:
   nodeRecovered:
     title: 网络已恢复
     body: 节点又能用了
+  lowTraffic:
+    title: 流量快用完了
+    body: 这个周期的流量已用 {percent}%
   aiNodeDown:
     title: AI 节点连不上了
     body: Claude、ChatGPT 暂时打不开
   aiNodeMissing:
-    title: AI 节点没了
-    body: 订阅里找不到它，AI 先走主节点
+    title: AI 节点已不在订阅里
+    body: AI 暂时走主节点
   aiNodeRecovered:
     title: AI 节点已恢复
     body: Claude、ChatGPT 又能用了
@@ -56,8 +59,8 @@ notifications:
     installNow: 立即安装
     later: 稍后
 service:
-  adminInstallPrompt: 安装 Openn 服务需要管理员权限
-  adminUninstallPrompt: 卸载 Openn 服务需要管理员权限
+  adminInstallPrompt: 安装 Openn 后台组件需要管理员权限
+  adminUninstallPrompt: 卸载 Openn 后台组件需要管理员权限
 launchGuard:
   currentExeError: 无法确定应用位置：{error}
   homeDirError: 无法确定当前用户主目录，应用将退出：{error}
@@ -79,7 +82,7 @@ launchGuard:
   move: 移动
   ok: 好
 tray:
-  home: 主页
+  home: 首页
   nodes: 节点
   exit: 退出
   tooltip:
@@ -107,5 +110,5 @@ menu:
   feedback: 反馈问题…
   repair: 一键修复…
   exportLogs: 导出日志…
-  exportLogsFailed: 导出日志失败，请重试。
+  exportLogsFailed: 导出日志失败，请再试一次。
   uninstall: 卸载 Openn…

@@ -4,6 +4,7 @@ import { dump } from 'js-yaml'
 
 import {
   createProfile,
+  deleteProfile,
   getClashMode,
   getProfiles,
   importProfileWithFallbacks,
@@ -42,6 +43,22 @@ export const formatTrafficAmount = (bytes: number, language: string) => {
   return `${format.format(gb)} GB`
 }
 
+// The backend warns at the same share (`LOW_TRAFFIC_SHARE` in feat/profile.rs).
+const LOW_TRAFFIC_RATIO = 0.1
+
+/** Null when the provider does not report traffic. */
+export const getTrafficUsage = (profile?: IProfileItem) => {
+  const { upload = 0, download = 0, total = 0 } = profile?.extra ?? {}
+  if (total <= 0) return null
+  const used = upload + download
+  const remaining = Math.max(0, total - used)
+  return {
+    remaining,
+    total,
+    low: remaining / total < LOW_TRAFFIC_RATIO,
+  }
+}
+
 export const formatProfileUpdated = (updated?: number) => {
   if (!updated) return i18n.t(($) => $.mvp.subscriptions.updated.never)
   const time = dayjs.unix(updated)
@@ -78,7 +95,7 @@ export const activateMvpProfile = async (uid: string) => {
   throw new Error('Profile activation remained busy')
 }
 
-export const importAndActivateMvpProfile = async (
+const importAndActivateSubscription = async (
   url: string,
   onStep?: MvpStepReporter,
 ) => {
@@ -113,7 +130,7 @@ const decodeBase64Url = (value: string) => {
   return atob(padded)
 }
 
-const unwrapQrPayload = (payload: string) => {
+const unwrapLink = (payload: string) => {
   const trimmed = payload.trim()
   const shadowrocketPrefix = 'shadowrocket://add/'
 
@@ -128,25 +145,63 @@ const unwrapQrPayload = (payload: string) => {
   return trimmed
 }
 
-export const importAndActivateMvpQrPayload = async (
-  payload: string,
+// Names the config below, or the core itself, already uses.
+const RESERVED_NODE_NAMES = ['PROXY', 'DIRECT', 'REJECT', 'GLOBAL']
+
+/** Reads one or more node links. Unsupported ones are skipped as long as another one works. */
+const parseNodeLinks = (value: string) => {
+  const names = new Set(RESERVED_NODE_NAMES)
+  const nodes: IProxyConfig[] = []
+  let lastError: unknown = new Error('No node link found')
+  // Node names may contain spaces, so only a space before the next `scheme://` separates links.
+  for (const link of value.trim().split(/\s+(?=[a-z][a-z0-9+.-]*:\/\/)/i)) {
+    try {
+      // The parser would read a mistyped subscription link as an HTTP proxy.
+      if (/^https?:/i.test(link)) throw new Error('Not a node link')
+      const node = parseUri(link)
+      let name = node.name
+      for (let n = 2; names.has(name); n += 1) name = `${node.name} ${n}`
+      names.add(name)
+      nodes.push({ ...node, name })
+    } catch (error) {
+      lastError = error
+      console.warn('[Proxy MVP] Skipped a node link:', error)
+    }
+  }
+  if (nodes.length === 0) throw lastError
+  return nodes
+}
+
+/** Whether the text is a subscription link or at least one supported node link. */
+export const isMvpImportLink = (text: string) => {
+  try {
+    const value = unwrapLink(text)
+    return isValidUrl(value) || parseNodeLinks(value).length > 0
+  } catch {
+    return false
+  }
+}
+
+/** Imports what a provider hands out, pasted or scanned: a subscription link or node links. */
+export const importAndActivateMvpLink = async (
+  text: string,
   onStep?: MvpStepReporter,
 ) => {
-  const value = unwrapQrPayload(payload)
+  const value = unwrapLink(text)
   if (isValidUrl(value)) {
-    return importAndActivateMvpProfile(value, onStep)
+    return importAndActivateSubscription(value, onStep)
   }
 
   onStep?.(0, 2)
-  const proxy = parseUri(value)
+  const nodes = parseNodeLinks(value)
   const fileData = dump(
     {
-      proxies: [proxy],
+      proxies: nodes,
       'proxy-groups': [
         {
           name: 'PROXY',
           type: 'select',
-          proxies: [proxy.name],
+          proxies: nodes.map((node) => node.name),
         },
       ],
       rules: ['MATCH,PROXY'],
@@ -154,25 +209,24 @@ export const importAndActivateMvpQrPayload = async (
     { forceQuotes: true },
   )
 
-  const importedUid = await createProfile(
+  const uid = await createProfile(
     {
       type: 'local',
-      name: proxy.name,
-      desc: 'QR code import',
+      name: nodes[0].name,
+      desc: 'Node link import',
       option: { with_proxy: false, self_proxy: false },
     },
     fileData,
   )
-
-  const after = await getProfiles()
-  const imported = (after.items ?? []).find((item) => item.uid === importedUid)
-  if (!imported) {
-    throw new Error('Imported QR profile was not found after import')
-  }
   onStep?.(1, 2)
 
-  await activateMvpProfile(imported.uid)
+  try {
+    await activateMvpProfile(uid)
+  } catch (error) {
+    // The core refused the nodes, so the profile would only sit in the list unusable.
+    await deleteProfile(uid).catch(() => undefined)
+    throw error
+  }
   await ensureMvpMode()
   onStep?.(2, 2)
-  return imported
 }

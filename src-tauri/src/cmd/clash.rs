@@ -103,10 +103,14 @@ pub async fn upgrade_clash_core(force: bool) -> CmdResult<feat::CoreUpgradeRepor
 
 #[tauri::command]
 pub async fn test_delay(url: String) -> CmdResult<u32> {
+    let host = tauri::Url::parse(&url)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_owned))
+        .unwrap_or_default();
     let result = match feat::test_delay(url).await {
         Ok(delay) => delay,
         Err(e) => {
-            logging!(error, Type::Cmd, "get clash delay failed: {e:#}");
+            logging!(warn, Type::Cmd, "site check failed: {host}: {e:#}");
             10000u32
         }
     };

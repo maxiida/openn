@@ -20,19 +20,15 @@ import { MvpShortcutHint } from '@/components/mvp/mvp-shortcut-hint'
 import { testMainGroup, useMainProxyGroup } from '@/hooks/use-main-proxy-group'
 import { mvpCommandKey } from '@/hooks/use-mvp-shortcuts'
 import { useProfiles } from '@/hooks/use-profiles'
-import {
-  type AiCheckResult,
-  type AiVerdict,
-  checkAiNodes,
-} from '@/services/ai-check'
+import { type AiTag, aiTagOf, checkAiNodes } from '@/services/ai-check'
 import { showNotice } from '@/services/notice-service'
 import type { InteractableProxyMember } from '@/types/proxy-view'
 import { classifyDelay } from '@/utils/delay'
 import { formatMvpDelay, mvpDelayColor } from '@/utils/main-proxy-group'
 import {
-  fractionSegments,
+  checkSegments,
+  type MvpCheckProgress,
   type MvpSegment,
-  RING_SEGMENTS,
 } from '@/utils/mvp-progress'
 
 // Demo copy of the node page list (mvp-nodes.tsx): rows hold their slots during a test, then roll
@@ -56,8 +52,6 @@ type NodeLayout = { visible: string[]; timedOut: string[] }
 const AI_CHECKS_KEY = 'mvp-ai-checks'
 const AI_CHECK_FRESH_MS = 24 * 60 * 60 * 1000
 
-type AiTag = Exclude<AiVerdict, 'unknown'> | 'available'
-
 type AiChecks = Record<string, Record<string, { tag: AiTag; at: number }>>
 
 const readAiChecks = (): AiChecks => {
@@ -69,22 +63,17 @@ const readAiChecks = (): AiChecks => {
   }
 }
 
-const aiTagOf = (result: AiCheckResult): AiTag | null =>
-  result.verdict !== 'unknown'
-    ? result.verdict
-    : result.region
-      ? 'available'
-      : null
-
-const AI_TAG_PALETTE = {
+const AI_TAG_PALETTE: Partial<
+  Record<AiTag, 'success' | 'warning' | 'error' | 'primary'>
+> = {
   good: 'success',
   limited: 'warning',
   risky: 'error',
   available: 'primary',
-} as const
+}
 
 const aiTagSx = (tag: AiTag) => {
-  const key = tag === 'unsupported' ? null : AI_TAG_PALETTE[tag]
+  const key = AI_TAG_PALETTE[tag]
   return key
     ? {
         color: `${key}.main`,
@@ -165,10 +154,7 @@ export const MvpAiNodePicker = ({ open, selected, onClose }: Props) => {
   const listRef = useRef<HTMLDivElement>(null)
 
   const [aiChecks, setAiChecks] = useState(readAiChecks)
-  const [aiProgress, setAiProgress] = useState<{
-    done: number
-    total: number
-  } | null>(null)
+  const [aiProgress, setAiProgress] = useState<MvpCheckProgress | null>(null)
   const aiScope = profiles?.current ?? ''
   useEffect(() => {
     try {
@@ -267,24 +253,44 @@ export const MvpAiNodePicker = ({ open, selected, onClose }: Props) => {
   const timedOutMembers = toMembers(shownLayout.timedOut)
 
   const onAiCheck = useLockFn(async () => {
-    // Nodes the speed test already gave up on would only hold the check up.
-    const nodes = layout.visible.filter(
+    // Nodes the speed test gave up on go last, so they hold none of the others up.
+    const nodes = [...layout.visible, ...layout.timedOut].filter(
       (item) => memberByName.get(item)?.kind === 'node',
     )
     if (nodes.length === 0) return
     const scope = aiScope
+    const total = nodes.length
     let done = 0
-    setAiProgress({ done, total: nodes.length })
+    let found = 0
+    const missed: AiChecks[string] = {}
+    setAiProgress({ done, total, found })
     try {
       await checkAiNodes(nodes, (node, result) => {
-        setAiProgress({ done: ++done, total: nodes.length })
-        const tag = result && aiTagOf(result)
-        if (!tag) return
+        const check = { tag: aiTagOf(result), at: Date.now() }
+        const answered = check.tag !== 'unreachable' && check.tag !== 'unknown'
+        if (answered) found += 1
+        else missed[node] = check
+        setAiProgress({ done: ++done, total, found })
+        if (!answered) return
         setAiChecks((checks) => ({
           ...checks,
-          [scope]: { ...checks[scope], [node]: { tag, at: Date.now() } },
+          [scope]: { ...checks[scope], [node]: check },
         }))
       })
+      if (found === 0) {
+        // Every node failing points at the network, which says nothing about any one of them.
+        showNotice.error(t('mvp.nodes.ai.noResult'))
+        return
+      }
+      // Providers rename nodes, so tags of names no longer listed would pile up.
+      setAiChecks((checks) => ({
+        ...checks,
+        [scope]: Object.fromEntries(
+          Object.entries({ ...checks[scope], ...missed }).filter(([name]) =>
+            memberByName.has(name),
+          ),
+        ),
+      }))
     } catch (error) {
       console.error('[Proxy MVP] AI check failed:', error)
       showNotice.error(t('mvp.nodes.ai.failed'))
@@ -450,12 +456,7 @@ export const MvpAiNodePicker = ({ open, selected, onClose }: Props) => {
                     busy={aiProgress !== null}
                     size={18}
                     segments={
-                      aiProgress
-                        ? fractionSegments(
-                            aiProgress.done / aiProgress.total,
-                            RING_SEGMENTS,
-                          )
-                        : undefined
+                      aiProgress ? checkSegments(aiProgress) : undefined
                     }
                   >
                     <BotIcon size={18} />

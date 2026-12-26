@@ -41,6 +41,7 @@ pub enum FrontendEvent<'a> {
     ConnectionHealthChanged {
         unhealthy: bool,
     },
+    MacWoke,
     AiNodeHealthChanged {
         health: serde_json::Value,
     },
@@ -303,6 +304,7 @@ impl NotificationSystem {
             FrontendEvent::ConnectionHealthChanged { unhealthy } => {
                 ("verge://connection-health-changed", Ok(json!(unhealthy)))
             }
+            FrontendEvent::MacWoke => ("verge://mac-woke", Ok(serde_json::Value::Null)),
             FrontendEvent::AiNodeHealthChanged { health } => ("verge://ai-node-health-changed", Ok(health)),
             #[cfg(target_os = "linux")]
             FrontendEvent::ThemeChanged { theme } => ("tauri://theme-changed", serde_json::to_value(theme)),

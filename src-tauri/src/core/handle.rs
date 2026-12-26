@@ -84,6 +84,10 @@ impl Handle {
         Self::send_event(FrontendEvent::ConnectionHealthChanged { unhealthy });
     }
 
+    pub fn mac_woke() {
+        Self::send_event(FrontendEvent::MacWoke);
+    }
+
     pub fn ai_node_health_changed(health: serde_json::Value) {
         Self::send_event(FrontendEvent::AiNodeHealthChanged { health });
     }

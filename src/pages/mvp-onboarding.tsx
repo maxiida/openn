@@ -56,8 +56,8 @@ import delayManager from '@/services/delay'
 import { resolveLanguage } from '@/services/i18n'
 import {
   formatTrafficAmount,
-  importAndActivateMvpProfile,
-  importAndActivateMvpQrPayload,
+  importAndActivateMvpLink,
+  isMvpImportLink,
 } from '@/services/mvp'
 import { connectMvpTunnel, MvpConnectionError } from '@/services/mvp-connection'
 import {
@@ -71,7 +71,6 @@ import { useThemeMode } from '@/services/states'
 import type { InteractableProxyMember } from '@/types/proxy-view'
 import { classifyDelay } from '@/utils/delay'
 import getSystem from '@/utils/get-system'
-import { isValidUrl } from '@/utils/network'
 
 const OS = getSystem()
 
@@ -561,16 +560,16 @@ const SubscriptionStep = ({
   const submit = (value: string) => {
     const link = value.trim()
     if (!link) return
-    if (!isValidUrl(link)) {
+    if (!isMvpImportLink(link)) {
       setInvalid(true)
       showNotice.error(t('mvp.onboarding.subscription.invalid'))
       return
     }
-    void runImport(() => importAndActivateMvpProfile(link))
+    void runImport(() => importAndActivateMvpLink(link))
   }
 
   const offerClipboard = useEffectEvent((text: string) => {
-    if (!isValidUrl(text) || text === profile?.url) return
+    if (!isMvpImportLink(text) || text === profile?.url) return
     if (inputRef.current?.value) return
     clipboardNoticeRef.current = showNotice.info(
       <ClipboardNotice
@@ -730,7 +729,7 @@ const SubscriptionStep = ({
           onClose={() => setQrOpen(false)}
           onDetected={(payload) => {
             setQrOpen(false)
-            void runImport(() => importAndActivateMvpQrPayload(payload), true)
+            void runImport(() => importAndActivateMvpLink(payload), true)
           }}
         />
       )}

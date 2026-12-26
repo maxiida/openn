@@ -532,6 +532,25 @@ fn enforce_dns_ipv6(mut config: Mapping, dns_ipv6: Option<Value>) -> Mapping {
     config
 }
 
+/// The core cannot dial a REALITY node without a browser fingerprint, and some subscriptions
+/// leave it out.
+fn ensure_reality_fingerprint(mut config: Mapping) -> Mapping {
+    if let Some(Value::Sequence(proxies)) = config.get_mut("proxies") {
+        for proxy in proxies.iter_mut().filter_map(Value::as_mapping_mut) {
+            if proxy.contains_key("reality-opts") && !proxy.get("client-fingerprint").is_some_and(is_set) {
+                proxy.insert("client-fingerprint".into(), "chrome".into());
+            }
+        }
+    }
+    config
+}
+
+#[cfg(target_os = "macos")]
+fn disable_ipv6(mut config: Mapping) -> Mapping {
+    config.insert(Value::from("ipv6"), false.into());
+    enforce_dns_ipv6(config, Some(false.into()))
+}
+
 fn is_loopback_bind_address(addr: &str) -> bool {
     let addr = addr.trim();
     let addr = addr
@@ -1004,7 +1023,14 @@ pub async fn enhance(
         process_profile_items(config, exists_keys, result_map, merge_item, script_item, &profile_name).await;
 
     let config = authoritative.enforce(config);
+    #[cfg(target_os = "macos")]
+    let config = if enable_tun && !crate::core::network_watch::ipv6_routable_for_config() {
+        disable_ipv6(config)
+    } else {
+        config
+    };
     let config = ensure_lan_bind_address(config);
+    let config = ensure_reality_fingerprint(config);
     let (config, ai_routed) = use_ai_node(config, ai_node.as_deref());
     crate::core::tray::health::set_ai_routing(ai_node.map(|node| (node.to_string(), ai_routed)));
 
